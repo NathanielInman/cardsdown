@@ -31,7 +31,7 @@ export default {
         }
         // Only pages served from this host may open a room socket.
         const origin = req.headers.get('Origin');
-        if (origin && new URL(origin).host !== url.host) {
+        if (origin && originHost(origin) !== url.host) {
           return new Response('Forbidden', { status: 403 });
         }
         return env.ROOMS.getByName(slug).fetch(req);
@@ -46,6 +46,15 @@ export default {
     return env.ASSETS.fetch(req);
   },
 } satisfies ExportedHandler<Env>;
+
+/** Host of an Origin header, or null for opaque origins such as "null" from sandboxed frames. */
+function originHost(origin: string): string | null {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return null;
+  }
+}
 
 /** The room page, with its title and link preview naming the room (Slack, Teams, iMessage). */
 async function roomPage(env: Env, req: Request, url: URL, slug: string): Promise<Response> {

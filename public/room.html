@@ -34,7 +34,7 @@
     <span class="connmsg" id="connmsg" role="status"></span>
     <span class="spacer"></span>
     <span class="timer" title="Time on this round"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 6v3.2l2 1.3M6.5 1.5h3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg><span class="sr lbl">Round time</span><span id="clock">0:00</span></span>
-    <label class="switch" title="Flip the cards as soon as everyone at the table has voted"><input type="checkbox" id="auto"><span class="txt">Auto-reveal</span></label>
+    <label class="switch" title="Flip the cards as soon as everyone at the table has voted"><input type="checkbox" id="auto" aria-label="Auto-reveal"><span class="txt">Auto-reveal</span></label>
     <div class="seg" role="radiogroup" aria-label="Theme" data-theme-seg>
       <button type="button" role="radio" data-t="system" aria-checked="true">System</button>
       <button type="button" role="radio" data-t="light" aria-checked="false">Light</button>
@@ -48,10 +48,11 @@
     <main class="stage">
       <div class="table" id="table">
         <div class="felt" id="felt"></div>
+        <div class="seats" id="seats" role="list" aria-label="Seats"></div>
         <div class="center">
           <span class="title" id="round">Round 1</span>
           <input class="label" id="label" type="text" maxlength="80" autocomplete="off" placeholder="Label this round (optional)" aria-label="Optional label for this round">
-          <span class="status" id="status" aria-live="polite">Connecting</span>
+          <span class="status" id="status">Connecting</span>
           <div class="actions">
             <button type="button" class="go" id="go">Reveal cards<span class="kbd">R</span></button>
             <button type="button" class="ghost" id="revote" hidden>Vote again</button>
@@ -64,11 +65,13 @@
     <aside class="side" id="side" aria-label="Votes and results"></aside>
   </div>
 
-  <dialog id="join">
+  <div class="sr" id="announce" aria-live="polite"></div>
+
+  <dialog id="join" aria-labelledby="jointitle">
     <form method="dialog" id="joinform">
       <div>
         <span class="eyebrow" id="joinroom"></span>
-        <h2>Take a seat</h2>
+        <h2 id="jointitle">Take a seat</h2>
       </div>
       <label class="field">Your name
         <input type="text" id="joinname" maxlength="24" autocomplete="nickname" required placeholder="What should the team call you?">
