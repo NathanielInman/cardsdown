@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cardsdown",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-05",
+
+  // cardsdown.com is the only way in; www redirects to the apex in src/index.ts.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "cardsdown.com", "custom_domain": true },
+    { "pattern": "www.cardsdown.com", "custom_domain": true }
+  ],
+
+  // The Worker runs first for every request: it handles www, /r/:room and /ws/:room,
+  // and hands everything else to the static files in public/.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "404-page"
+  },
+
+  // One Room object per room name, holding seats, votes and the round log.
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+
+  "observability": { "enabled": true }
+}

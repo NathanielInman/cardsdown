@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cards Down</title>
+<meta name="description" content="Planning poker for teams. Send one link, type a name, vote. No ads, no accounts.">
+<meta name="theme-color" content="#21614A">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<script src="/theme.js"></script>
+<script type="module" src="/home.js"></script>
+</head>
+<body class="home">
+  <header class="top gutter">
+    <span class="mark">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="5" width="16" height="22" rx="3" fill="var(--felt)" transform="rotate(-11 14 16)"/><rect x="10" y="5" width="16" height="22" rx="3" fill="var(--back)" stroke="var(--card)" stroke-width="1.6" transform="rotate(8 18 16)"/></svg>
+      Cards Down
+    </span>
+    <div class="seg" role="radiogroup" aria-label="Theme" data-theme-seg>
+      <button type="button" role="radio" data-t="system" aria-checked="true">System</button>
+      <button type="button" role="radio" data-t="light" aria-checked="false">Light</button>
+      <button type="button" role="radio" data-t="dark" aria-checked="false">Dark</button>
+    </div>
+  </header>
+
+  <main class="gutter">
+    <div>
+      <h1>Estimate together. <em>Cards down</em> until the reveal.</h1>
+      <p class="lede">Planning poker for the team. Open a room, send the link, everyone types a name and votes. No ads, no accounts, nothing to set up.</p>
+      <form id="open" autocomplete="off">
+        <label class="sr" for="slug">Room name</label>
+        <div class="slugrow">
+          <span class="pre">cardsdown.com/r/</span>
+          <input id="slug" type="text" maxlength="40" spellcheck="false" autocapitalize="none" required>
+          <button class="btn primary" type="submit">Open room</button>
+        </div>
+        <p class="help">Use your team's name to keep the same link every sprint. Anyone with the link can join.</p>
+      </form>
+      <div class="recent" id="recent" hidden><span class="eyebrow">Your rooms</span></div>
+    </div>
+    <div class="fan" aria-hidden="true">
+      <div class="felt"></div>
+      <div class="fc down" style="--r:-24deg"></div>
+      <div class="fc" style="--r:-8deg">5</div>
+      <div class="fc down" style="--r:8deg"></div>
+      <div class="fc" style="--r:24deg">8</div>
+    </div>
+  </main>
+
+  <footer class="facts gutter">
+    <div><b>Fills the screen</b><span>The table grows to whatever monitor it's on, from an ultrawide screen share to a phone.</span></div>
+    <div><b>Talk about the outliers</b><span>After a split vote, the lowest and highest voters are named so the right people speak first.</span></div>
+    <div><b>Nothing kept that you don't need</b><span>No tracking. Rooms nobody has used for 90 days are deleted.</span></div>
+  </footer>
+</body>
+</html>
