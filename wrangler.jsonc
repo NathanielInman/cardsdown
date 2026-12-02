@@ -27,5 +27,7 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
 
-  "observability": { "enabled": true }
+  // No request logs: the site promises not to keep anything it doesn't need.
+  // Use `wrangler tail` to watch live requests while debugging.
+  "observability": { "enabled": false }
 }
