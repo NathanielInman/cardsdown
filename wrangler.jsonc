@@ -12,12 +12,13 @@
     { "pattern": "www.cardsdown.com", "custom_domain": true }
   ],
 
-  // The Worker runs first for every request: it handles www, /r/:room and /ws/:room,
-  // and hands everything else to the static files in public/.
+  // The Worker runs only for room pages and room sockets. Every other path is a
+  // static file from public/, served by Cloudflare without running the Worker, so
+  // crawlers fetching the landing page, fonts or robots.txt cost nothing.
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": true,
+    "run_worker_first": ["/r/*", "/ws/*"],
     "not_found_handling": "404-page"
   },
 
