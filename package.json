@@ -10,7 +10,9 @@
     "smoke": "node test/smoke.mjs",
     "images": "node scripts/images.mjs",
     "hero": "python3 docs/assets/hero.py",
-    "deploy": "npm run check && npm test && wrangler deploy"
+    "deploy": "npm run check && npm test && wrangler deploy",
+    "timeouts": "node test/timeouts.mjs",
+    "dev:timeouts": "wrangler dev --var SESSION_GAP_MS:3000 --var STALE_MS:4000"
   },
   "devDependencies": {
     "playwright-core": "^1.57.0",

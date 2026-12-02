@@ -6,7 +6,8 @@
 <title>Cards Down</title>
 <meta name="description" content="Planning poker room. One link, no ads, no accounts.">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#21614A">
+<meta name="theme-color" content="#21614A" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C1210" media="(prefers-color-scheme: dark)">
 <meta property="og:title" content="Join the table on Cards Down">
 <meta property="og:description" content="Planning poker for the team. Type a name and vote. No account needed.">
 <meta property="og:url" content="https://cardsdown.com/">
@@ -27,7 +28,7 @@
 <body class="room">
   <header class="bar gutter">
     <a class="mark" href="/" aria-label="Cards Down home">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="5" width="16" height="22" rx="3" fill="var(--felt)" transform="rotate(-11 14 16)"/><rect x="10" y="5" width="16" height="22" rx="3" fill="var(--back)" stroke="var(--card)" stroke-width="1.6" transform="rotate(8 18 16)"/></svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect class="green" x="6" y="5" width="16" height="22" rx="3" fill="var(--felt)" transform="rotate(-11 14 16)"/><rect x="10" y="5" width="16" height="22" rx="3" fill="var(--back)" stroke="var(--card)" stroke-width="1.6" transform="rotate(8 18 16)"/></svg>
       <span class="sr">Cards Down</span>
     </a>
     <span class="rname"><span class="conn" id="conn" aria-hidden="true"></span><span id="rname"></span></span>
@@ -74,7 +75,8 @@
         <h2 id="jointitle">Take a seat</h2>
       </div>
       <label class="field">Your name
-        <input type="text" id="joinname" maxlength="24" autocomplete="nickname" required placeholder="What should the team call you?">
+        <input type="text" id="joinname" maxlength="24" autocomplete="nickname" required placeholder="What should the team call you?" aria-describedby="joinerr">
+        <span class="err" id="joinerr" role="alert"></span>
       </label>
       <label class="checkline"><input type="checkbox" id="joinobs"><span>Just watching. I won't vote this session.</span></label>
       <div class="row">

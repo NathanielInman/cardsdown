@@ -8,6 +8,9 @@ export function slugify(text) {
 }
 
 const input = document.getElementById('slug');
+// Show this site's own address in front of the room name (it differs when self-hosted).
+const pre = document.querySelector('.slugrow .pre');
+if (pre) pre.textContent = `${location.host}/r/`;
 input.value = `${pick(ADJ)}-${pick(NOUN)}-${Math.floor(Math.random() * 90 + 10)}`;
 
 document.getElementById('open').addEventListener('submit', (e) => {

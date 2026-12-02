@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cards Down</title>
 <meta name="description" content="Planning poker for teams. Send one link, type a name, vote. No ads, no accounts.">
-<meta name="theme-color" content="#21614A">
+<meta name="theme-color" content="#21614A" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C1210" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://cardsdown.com/">
 <meta property="og:title" content="Cards Down">
 <meta property="og:description" content="Planning poker for the team. Send one link, type a name, vote. No ads, no accounts.">
@@ -26,7 +27,7 @@
 <body class="home">
   <header class="top gutter">
     <span class="mark">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="5" width="16" height="22" rx="3" fill="var(--felt)" transform="rotate(-11 14 16)"/><rect x="10" y="5" width="16" height="22" rx="3" fill="var(--back)" stroke="var(--card)" stroke-width="1.6" transform="rotate(8 18 16)"/></svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect class="green" x="6" y="5" width="16" height="22" rx="3" fill="var(--felt)" transform="rotate(-11 14 16)"/><rect x="10" y="5" width="16" height="22" rx="3" fill="var(--back)" stroke="var(--card)" stroke-width="1.6" transform="rotate(8 18 16)"/></svg>
       Cards Down
     </span>
     <div class="seg" role="radiogroup" aria-label="Theme" data-theme-seg>
@@ -44,7 +45,7 @@
         <label class="sr" for="slug">Room name</label>
         <div class="slugrow">
           <span class="pre">cardsdown.com/r/</span>
-          <input id="slug" type="text" maxlength="40" spellcheck="false" autocapitalize="none" required>
+          <input id="slug" type="text" maxlength="40" spellcheck="false" autocapitalize="none" placeholder="room-name" required>
           <button class="btn primary" type="submit">Open room</button>
         </div>
         <p class="help">Use your team's name to keep the same link every sprint. Anyone with the link can join.</p>

@@ -13,45 +13,63 @@ const ORDER = DECK.filter((v) => Object.hasOwn(NUM, v));
 /** A vote spread of this many deck steps or more (e.g. 3 to 13) counts as split. */
 export const SPLIT_STEPS = 3;
 
+/** The deck card nearest to n; a tie goes to the larger card. */
+export function nearestCard(n) {
+  let best = ORDER[0];
+  for (const v of ORDER) if (Math.abs(NUM[v] - n) <= Math.abs(NUM[best] - n)) best = v;
+  return best;
+}
+
 /**
  * Summarize revealed votes.
- * @param {{v: string, name?: string, cid?: string}[]} entries
- * @returns {{count: number, avg?: number, med?: number, mode?: string, agree?: number,
- *   lo?: object, hi?: object, split?: boolean, consensus?: boolean}}
+ *
+ * - `mode` is the most common number card (a tie goes to the larger card), or
+ *   null when several numbers were played and none repeats.
+ * - `suggest` is what the round log records: the mode, or else the card nearest
+ *   the median.
+ * - `agree` is the share of all cards played (? and coffee included) that match the mode.
+ * - `consensus` means at least two people played and every card is the same number.
+ *
+ * @param {{v: string, name?: string, id?: string}[]} entries
  */
 export function summarize(entries) {
-  const nums = entries
+  const played = entries.filter((e) => typeof e.v === 'string' && e.v !== '');
+  const nums = played
     .filter((e) => Object.hasOwn(NUM, e.v))
     .map((e) => ({ ...e, n: NUM[e.v] }))
     .sort((a, b) => a.n - b.n);
   const m = nums.length;
-  if (!m) return { count: 0 };
+  if (!m) return { count: 0, played: played.length, abstained: played.length };
   const avg = nums.reduce((s, x) => s + x.n, 0) / m;
   const med = m % 2 ? nums[(m - 1) / 2].n : (nums[m / 2 - 1].n + nums[m / 2].n) / 2;
   const counts = {};
   for (const x of nums) counts[x.v] = (counts[x.v] || 0) + 1;
-  // Most common card; a tie goes to the larger estimate.
-  let mode = null;
+  let top = null;
   let mc = 0;
   for (const k of Object.keys(counts)) {
-    if (counts[k] > mc || (counts[k] === mc && NUM[k] > NUM[mode])) {
-      mode = k;
+    if (counts[k] > mc || (counts[k] === mc && NUM[k] > NUM[top])) {
+      top = k;
       mc = counts[k];
     }
   }
+  const mode = m === 1 || mc > 1 ? top : null;
   const lo = nums[0];
   const hi = nums[m - 1];
   const steps = ORDER.indexOf(hi.v) - ORDER.indexOf(lo.v);
   return {
     count: m,
+    played: played.length,
+    abstained: played.length - m,
     avg,
     med,
     mode,
-    agree: mc / m,
+    suggest: mode ?? nearestCard(med),
+    agree: mode ? mc / played.length : 0,
     lo,
     hi,
     split: m >= 2 && steps >= SPLIT_STEPS,
-    consensus: m >= 2 && mc === m,
+    unanimous: m >= 2 && mc === m,
+    consensus: m >= 2 && mc === m && played.length === m,
   };
 }
 

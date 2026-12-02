@@ -1,7 +1,7 @@
 // Renders the pictures that ship with the site and the README:
 //   public/og.png                 square link preview, from docs/og/og.html
 //   docs/assets/screens/*.png     README screenshots of the room "platform"
-// Usage: npm run images. It starts its own wrangler dev with empty storage.
+// Usage: npm run images. It starts its own wrangler dev with empty storage (PORT, default 8799).
 // Set CHROME to your Chrome or Chromium binary if it isn't at the default path.
 import { chromium } from 'playwright-core';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,7 +11,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const port = 8799;
+const port = Number(process.env.PORT) || 8799;
+// Room pages turn away headless browsers by user agent, so look like a normal one.
+const userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 const base = `http://localhost:${port}`;
 const state = mkdtempSync(path.join(tmpdir(), 'cardsdown-images-'));
 const server = spawn('npx', ['wrangler', 'dev', '--port', String(port), '--persist-to', state], { cwd: root, stdio: 'ignore', detached: true });
@@ -39,7 +41,7 @@ const people = ['Ana', 'Ben', 'Chloe', 'Dev', 'Eli', 'Fatima'];
 const votes = ['3', '5', '5', '8', '5', '13'];
 
 async function seat(name, i, { viewport = { width: 1280, height: 800 }, scheme = 'light', scale = 1 } = {}) {
-  const ctx = await browser.newContext({ viewport, colorScheme: scheme, deviceScaleFactor: scale });
+  const ctx = await browser.newContext({ viewport, colorScheme: scheme, deviceScaleFactor: scale, userAgent });
   await ctx.addInitScript(([n, id]) => {
     localStorage.setItem('cd-name', n);
     localStorage.setItem('cd-cid', id);
@@ -81,7 +83,7 @@ await me.screenshot({ path: path.join(root, 'docs/assets/screens/revealed.png') 
 await phone.waitForTimeout(300);
 await phone.screenshot({ path: path.join(root, 'docs/assets/screens/phone.png') });
 
-const home = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark', deviceScaleFactor: 2 })).newPage();
+const home = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark', deviceScaleFactor: 2, userAgent })).newPage();
 await home.goto(`${base}/`);
 await home.evaluate(() => { document.getElementById('slug').value = 'platform'; });
 await home.waitForTimeout(400);

@@ -4,17 +4,16 @@
 
 @font-face { font-family: "Bricolage Grotesque"; src: url("/fonts/bricolage.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
 @font-face { font-family: "Instrument Sans"; src: url("/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/plex-mono.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 
 :root {
   --bg: #F2F4EF; --surface: #FFFFFF; --surface-2: #E7ECE5; --ink: #14201B; --muted: #56665E; --line: #D2D9D1;
-  --felt: #21614A; --felt-2: #153F31; --rail: #3A2A1F; --on-felt: #ECF3EE; --on-felt-dim: #B7CDBF;
+  --felt: #21614A; --felt-2: #153F31; --rail: #3A2A1F; --on-felt: #ECF3EE; --on-felt-dim: #C3D8CA;
   --card: #FBFAF5; --card-ink: #18221E; --card-line: #D9D5C8; --back: #6E2A25;
-  --brass: #A8731A; --on-brass: #1C1407; --accent-ink: #21614A;
+  --brass: #B07A1E; --on-brass: #1C1407; --accent-ink: #21614A;
   --warn: #B8402E; --good: #2D7A4C; --amber: #B7791F; --amber-ink: #8A5A00;
   --f-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
   --f-body: "Instrument Sans", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
-  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --f-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
   --shadow: 0 1px 2px rgba(20,32,27,.06), 0 12px 32px -12px rgba(20,32,27,.18);
   color-scheme: light;
 }
@@ -25,7 +24,7 @@
     --card: #F0EDE4; --card-ink: #18221E; --card-line: #C9C4B6; --back: #6A2723;
     --brass: #D8A445; --on-brass: #1C1407; --accent-ink: #D8A445;
     --warn: #E3735F; --good: #62C08A; --amber: #E0A84A; --amber-ink: #E0A84A;
-    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 16px 40px -16px rgba(0,0,0,.6);
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 16px 40px -16px rgba(0,0,0,.6); --top-mix: 42%;
     color-scheme: dark;
   }
 }
@@ -35,7 +34,7 @@
   --card: #F0EDE4; --card-ink: #18221E; --card-line: #C9C4B6; --back: #6A2723;
   --brass: #D8A445; --on-brass: #1C1407; --accent-ink: #D8A445;
   --warn: #E3735F; --good: #62C08A; --amber: #E0A84A; --amber-ink: #E0A84A;
-  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 16px 40px -16px rgba(0,0,0,.6);
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 16px 40px -16px rgba(0,0,0,.6); --top-mix: 42%;
   color-scheme: dark;
 }
 
@@ -57,6 +56,7 @@ button, input { font: inherit; color: inherit }
 /* Wordmark */
 .mark { display: inline-flex; align-items: center; gap: 9px; font-family: var(--f-display); font-weight: 800; font-size: 1.2rem; letter-spacing: -.03em; text-decoration: none; white-space: nowrap }
 .mark svg { width: 26px; height: 26px; flex: none }
+.mark svg .green { stroke: var(--on-felt); stroke-width: 1.2 }
 
 /* Controls */
 .btn { appearance: none; cursor: pointer; font-weight: 600; font-size: .85rem; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); white-space: nowrap }
@@ -95,12 +95,12 @@ button, input { font: inherit; color: inherit }
 /* ---------- Room ---------- */
 body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hidden }
 .bar { display: flex; align-items: center; gap: 10px 18px; padding-block: 10px; border-bottom: 1px solid var(--line); background: var(--surface); flex-wrap: wrap; padding-top: max(10px, env(safe-area-inset-top, 0px)) }
-.bar .rname { display: flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0 }
+.bar .rname { display: flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0; flex: 0 1 auto }
 .bar .rname span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .conn { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); flex: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--amber) 20%, transparent) }
 .conn.live { background: var(--good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 20%, transparent) }
 .connmsg { font-size: .8rem; color: var(--amber-ink) }
-.bar .spacer { flex: 1 }
+.bar .spacer { flex: 1 1 0; min-width: 0 }
 .timer { font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-size: .88rem; color: var(--muted); display: flex; align-items: center; gap: 6px }
 .youbtn { display: inline-flex; align-items: center; gap: 8px }
 .youbtn .av { width: 22px; height: 22px; font-size: .7rem }
@@ -114,7 +114,7 @@ body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hid
 .seats { position: absolute; inset: 0; pointer-events: none }
 .seat { pointer-events: auto }
 .center .title { font-family: var(--f-display); font-weight: 700; font-size: clamp(1.2rem, min(6cqh, 4cqw), 3rem); line-height: 1 }
-.center .label { appearance: none; border: 0; background: transparent; box-sizing: border-box; width: min(100%, 30ch); text-align: center; font-size: clamp(.8rem, min(2.4cqh, 1.6cqw), 1.1rem); color: var(--on-felt); border-bottom: 1px dashed color-mix(in srgb, var(--on-felt) 30%, transparent); padding: 3px 4px; border-radius: 0 }
+.center .label { appearance: none; border: 0; background: transparent; box-sizing: border-box; width: min(100%, 30ch); text-overflow: ellipsis; text-align: center; font-size: clamp(.8rem, min(2.4cqh, 1.6cqw), 1.1rem); color: var(--on-felt); border-bottom: 1px dashed color-mix(in srgb, var(--on-felt) 30%, transparent); padding: 3px 4px; border-radius: 0 }
 .center .label::placeholder { color: var(--on-felt-dim); opacity: 1 }
 .center .label:focus { outline: none; border-bottom-color: var(--brass) }
 .center .status { font-size: clamp(.75rem, min(2.1cqh, 1.4cqw), 1rem); color: var(--on-felt-dim); min-height: 1.4em }
@@ -133,9 +133,11 @@ body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hid
 .seat.me .av, .youbtn .av { background: var(--brass); color: var(--on-brass) }
 .seat.me .who { border-color: var(--brass) }
 .table.compact .who { padding: 2px }
+.table.compact .seat { cursor: pointer }
+.seat.overflow { min-width: 34px; height: 34px; padding: 0 10px; border-radius: 999px; display: grid; place-items: center; background: var(--surface); border: 1px dashed var(--muted); color: var(--ink); font-weight: 600; font-size: .85rem; cursor: pointer }
 .table.compact .who .nm { display: none }
 
-.hand { display: flex; justify-content: center; flex-wrap: wrap; gap: clamp(6px, .8vw, 12px); padding: 10px 16px max(18px, env(safe-area-inset-bottom, 0px)) }
+.hand { display: flex; justify-content: center; flex-wrap: wrap; gap: clamp(6px, .8vw, 12px); padding: 16px 16px max(18px, env(safe-area-inset-bottom, 0px)) }
 .hc { appearance: none; cursor: pointer; position: relative; width: clamp(40px, 4.2vw, 72px); aspect-ratio: 5 / 7; background: var(--card); color: var(--card-ink); border: 1px solid var(--card-line); border-radius: 9px; display: grid; place-items: center; font-family: var(--f-display); font-weight: 800; font-size: clamp(1rem, 1.8vw, 1.75rem); box-shadow: 0 2px 0 var(--card-line), 0 6px 14px -8px rgba(0,0,0,.4); transition: transform .18s, box-shadow .18s, opacity .2s; padding: 0 }
 .hc .ix { position: absolute; font-family: var(--f-body); font-weight: 600; font-size: clamp(.5rem, .65vw, .7rem); line-height: 1 }
 .hc .ix.tl { top: 5px; left: 6px }
@@ -170,7 +172,7 @@ body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hid
 .hrow .val svg { width: 16px; height: 16px }
 .hrow .barw { position: relative; height: 24px; border-radius: 6px; background: var(--surface-2) }
 .hrow .fill { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: color-mix(in srgb, var(--felt) 40%, var(--surface-2)) }
-.hrow.top .fill { background: color-mix(in srgb, var(--brass) 55%, var(--surface-2)) }
+.hrow.top .fill { background: color-mix(in srgb, var(--brass) var(--top-mix, 55%), var(--surface-2)) }
 .hrow .names { position: absolute; left: 8px; right: 6px; top: 50%; transform: translateY(-50%); color: var(--ink); font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500 }
 .prompt { font-size: .88rem; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent) }
 .prompt.ok { background: color-mix(in srgb, var(--brass) 14%, var(--surface)); border-color: color-mix(in srgb, var(--brass) 45%, transparent) }
@@ -182,6 +184,11 @@ body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hid
 .lg .lb { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .lg .est { font-family: var(--f-display); font-weight: 700; min-width: 28px; height: 28px; padding: 0 6px; display: grid; place-items: center; border-radius: 7px; background: var(--surface-2) }
 .lg.split .est { box-shadow: inset 0 0 0 1.5px var(--warn) }
+.note.activity { font-size: .8rem }
+.linkish { appearance: none; border: 0; background: none; padding: 0; color: var(--accent-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer }
+.stat .v .none { font-size: 1rem; font-weight: 600; color: var(--muted) }
+.field .err { color: var(--warn); font-size: .82rem; min-height: 1.2em }
+.side h3[tabindex] { outline-offset: 4px }
 .keys { margin-top: auto; font-size: .78rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 12px; padding-top: 8px }
 
 dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); padding: 26px; width: min(420px, calc(100vw - 32px)); box-shadow: var(--shadow) }
@@ -193,16 +200,34 @@ dialog .checkline { display: flex; gap: 10px; align-items: flex-start; font-size
 dialog .checkline input { margin-top: 4px; accent-color: var(--felt) }
 
 @media (max-width: 1100px) { .app { grid-template-columns: minmax(0, 1fr) 290px } }
+@media (min-width: 761px) { .bar { flex-wrap: nowrap } }
+@media (max-width: 1000px) { .bar .switch .txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap } }
+@media (max-width: 760px) { .bar .spacer { display: none } .bar .rname { flex: 1 1 0 } }
 @media (max-width: 900px) {
   body.room { height: auto; min-height: 100dvh; overflow: visible }
   .app { display: block }
-  .table { flex: none; height: min(64vh, 560px); min-height: 330px }
+  /* Leave room under the table for the bar and two rows of cards. */
+  .table { flex: none; height: clamp(300px, calc(100dvh - 270px), 560px); min-height: 0 }
   .side { border-left: 0; border-top: 1px solid var(--line); overflow: visible }
   .keys, .timer .lbl { display: none }
 }
 @media (max-width: 560px) {
   .bar .seg { display: none }
   .bar .switch .txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+}
+
+/* Short screens (landscape phones, 200% zoom, a docked devtools): hand beside the table, page scrolls. */
+@media (max-height: 560px) {
+  body.room { height: auto; min-height: 100dvh; overflow: visible }
+  .bar { flex-wrap: nowrap }
+  .bar .seg, .bar .timer { display: none }
+  .app { display: block }
+  .stage { flex-direction: row; align-items: center }
+  .table { flex: 1; height: max(240px, calc(100dvh - 62px)); min-height: 0 }
+  .hand { flex: none; display: grid; grid-template-columns: repeat(3, auto); align-content: center; gap: 6px; padding: 10px 14px }
+  .hc { width: 38px; font-size: 1rem }
+  .watching { flex: none; flex-direction: column; max-width: 150px }
+  .side { border-left: 0; border-top: 1px solid var(--line); overflow: visible }
 }
 
 /* ---------- Landing ---------- */

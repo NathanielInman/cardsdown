@@ -1,94 +1,44 @@
 // End-to-end check against a running server: players and an observer join a
-// fresh room, vote, reveal and move on, plus the rules that keep votes private
-// and the round log honest. Usage:
+// fresh room, vote, reveal and move on, plus the rules that keep votes private,
+// the round log honest and abusers out. Usage:
 //   npm run dev, then in another terminal:  npm run smoke
 //   node test/smoke.mjs https://cardsdown.com
 // Needs Node 24 or later (WebSocket with an Origin header).
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import https from 'node:https';
-
-const base = (process.argv[2] || 'http://localhost:8787').replace(/\/$/, '');
-const wsBase = base.replace(/^http/, 'ws');
-const room = `smoke-${Date.now().toString(36)}`;
-
-function open(origin = base) {
-  return new WebSocket(`${wsBase}/ws/${room}`, { headers: { Origin: origin } });
-}
-
-function client(cid, name, observer = false) {
-  return new Promise((resolve, reject) => {
-    const ws = open();
-    const c = { ws, cid, name, state: null, waiters: [], messages: 0 };
-    ws.onmessage = (e) => {
-      if (e.data === 'pong') return;
-      c.messages++;
-      c.raw = e.data;
-      c.state = JSON.parse(e.data);
-      c.waiters = c.waiters.filter((w) => !w(c.state));
-    };
-    ws.onerror = reject;
-    ws.onopen = () => {
-      ws.send(JSON.stringify({ t: 'hello', cid, name, observer }));
-      resolve(c);
-    };
-  });
-}
-
-function until(c, pred, what) {
-  if (c.state && pred(c.state)) return Promise.resolve(c.state);
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`timed out waiting for ${what}`)), 5000);
-    c.waiters.push((s) => {
-      if (!pred(s)) return false;
-      clearTimeout(t);
-      resolve(s);
-      return true;
-    });
-  });
-}
-
-const send = (c, m) => c.ws.send(JSON.stringify(m));
-
-/** Status of a raw WebSocket upgrade request with the given Origin (101 when accepted). */
-function upgradeStatus(origin) {
-  const u = new URL(`${base}/ws/${room}`);
-  const lib = u.protocol === 'https:' ? https : http;
-  return new Promise((resolve, reject) => {
-    const req = lib.request(u, {
-      headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', Origin: origin },
-    });
-    req.on('upgrade', (res, socket) => { socket.destroy(); resolve(101); });
-    req.on('response', (res) => { res.resume(); resolve(res.statusCode); });
-    req.on('error', reject);
-    req.end();
-  });
-}
-const person = (s, name) => s.people.find((p) => p.name === name);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import { base, room, client, until, send, person, sleep, upgradeStatus, closeCode, raw } from './helpers.mjs';
 
 // Pages and routing
-for (const [path, status] of [['/', 200], [`/r/${room}`, 200], ['/r/Bad_Name!', 404], ['/nope', 404]]) {
+for (const [path, status] of [['/', 200], [`/r/${room}`, 200], ['/r/Bad_Name!', 404], ['/nope', 404], ['/robots.txt', 200]]) {
   const r = await fetch(base + path, { redirect: 'manual' });
   assert.equal(r.status, status, `${path} -> ${r.status}`);
 }
 const upper = await fetch(`${base}/r/${room.toUpperCase()}`, { redirect: 'manual' });
 assert.equal(upper.status, 301, 'uppercase room redirects');
-const html = await (await fetch(`${base}/r/${room}`)).text();
+const page = await fetch(`${base}/r/${room}`);
+const html = await page.text();
 assert.match(html, /room\.js/, 'room page served');
 assert.match(html, new RegExp(`og:title" content="Planning poker: ${room}"`), 'room link preview names the room');
+assert.equal(page.headers.get('x-robots-tag'), 'noindex', 'room pages are noindex');
+
+// Crawlers are turned away from rooms; chat link previews are not.
+const bot = await fetch(`${base}/r/${room}`, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)' } });
+assert.equal(bot.status, 403, 'AI crawler refused');
+const slack = await fetch(`${base}/r/${room}`, { headers: { 'User-Agent': 'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)' } });
+assert.equal(slack.status, 200, 'Slack link preview allowed');
 
 const a = await client('aaaaaaaa-1', 'Ana');
 const b = await client('bbbbbbbb-2', 'Ben');
 const o = await client('oooooooo-3', 'Olu', true);
 
 let s = await until(a, (s) => s.people.length === 3, 'three people');
-assert.ok(s.you && person(s, 'Ana').id === s.you, 'each socket is told which seat is its own');
+const anaPid = s.you;
+assert.ok(anaPid && person(s, 'Ana').id === anaPid, 'each socket is told which seat is its own');
 for (const c of [a, b, o]) assert.ok(!a.raw.includes(c.cid), 'private ids never leave the server');
 
 send(a, { t: 'vote', v: '3' });
 send(b, { t: 'vote', v: '13' });
 send(o, { t: 'vote', v: '3' }); // observers can't vote
+send(b, { t: 'revote' }); // before the reveal, "vote again" would wipe everyone's cards: ignored
 
 s = await until(b, (s) => s.people.filter((p) => p.voted).length === 2, 'two votes');
 assert.equal(person(s, 'Ana').v, null, "Ana's card is hidden from Ben before the reveal");
@@ -103,16 +53,29 @@ assert.equal(s.people.length, 3, 'identity switch ignored');
 assert.equal(person(s, 'Ana').v, '3', 'Ana keeps her own vote');
 assert.equal(s.label, 'PLAT-212 export limits', 'invisible and bidi characters stripped');
 
+// Names: a blank-looking name gets no seat, a second "Ana" becomes "Ana 2", and "(you)" is stripped.
+const blank = await client('bbbbbbbb-blank', 'ㅤ⠀͏');
+await sleep(400);
+assert.equal(blank.messages, 0, 'a name that draws as nothing is refused');
+blank.ws.close();
+const ana2 = await client('aaaaaaaa-dup', 'ana (you)');
+s = await until(a, (s) => s.people.length === 4, 'second Ana joins');
+assert.ok(s.people.some((p) => p.name === 'ana 2'), `duplicate name numbered: ${s.people.map((p) => p.name)}`);
+ana2.ws.close();
+await until(a, (s) => s.people.length === 3, 'second Ana leaves');
+
 send(o, { t: 'reveal' });
 s = await until(a, (s) => s.revealed, 'reveal');
 assert.equal(person(s, 'Ben').v, '13', 'cards visible after reveal');
+assert.match(s.note?.text ?? '', /Olu revealed/, 'who revealed is shown');
 
 send(a, { t: 'next' });
 s = await until(b, (s) => s.round === 2, 'round 2');
 assert.equal(s.revealed, false);
 assert.equal(s.label, '');
 assert.equal(s.log.length, 1);
-assert.deepEqual({ n: s.log[0].n, est: s.log[0].est, label: s.log[0].label, split: s.log[0].split }, { n: 1, est: '13', label: 'PLAT-212 export limits', split: true });
+// 3 and 13: no card repeats, so the log records the card nearest the median (8).
+assert.deepEqual({ n: s.log[0].n, est: s.log[0].est, label: s.log[0].label, split: s.log[0].split }, { n: 1, est: '8', label: 'PLAT-212 export limits', split: true });
 
 // Auto-reveal once both players have voted
 send(a, { t: 'auto', on: true });
@@ -153,37 +116,58 @@ send(a, { t: 'next' });
 s = await until(a, (s) => s.round === 5, 'round 5');
 assert.equal(s.log[3].split, true, "Cy's revealed card still counted after switching to watching");
 
-send(a, { t: 'clearlog' });
-await until(a, (s) => s.log.length === 0, 'log cleared');
+// Clearing the log says who did it and can be undone.
+send(c2, { t: 'clearlog' });
+s = await until(a, (s) => s.log.length === 0, 'log cleared');
+assert.match(s.note?.text ?? '', /Cy cleared the round log/);
+assert.equal(s.canUndo, true);
+send(a, { t: 'undoclear' });
+s = await until(a, (s) => s.log.length === 4, 'log restored');
+assert.match(s.note?.text ?? '', /Ana restored/);
+
+// A reconnect keeps the same public seat id.
+a.ws.close();
+const a2 = await client('aaaaaaaa-1', 'Ana');
+s = await until(a2, (s) => s.you, 'Ana back');
+assert.equal(s.you, anaPid, 'seat id survives a reconnect');
 
 // A socket that never says hello sees nothing.
-const lurker = open();
+const lurker = raw();
 let lurkerMessages = 0;
 lurker.onmessage = (ev) => { if (ev.data !== 'pong') lurkerMessages++; };
 await new Promise((r) => { lurker.onopen = r; });
-send(a, { t: 'label', text: 'secret' });
-await until(a, (s) => s.label === 'secret', 'label secret');
+send(a2, { t: 'label', text: 'secret' });
+await until(a2, (s) => s.label === 'secret', 'label secret');
 await sleep(300);
 assert.equal(lurkerMessages, 0, 'unjoined sockets get no room state');
 lurker.close();
 
-// Foreign and opaque origins can't open a room socket, and get a clean 403.
-for (const origin of ['https://evil.example', 'null']) {
+// Foreign, opaque and missing origins can't open a room socket.
+for (const origin of ['https://evil.example', 'null', undefined]) {
   assert.equal(await upgradeStatus(origin), 403, `origin ${origin} refused with 403`);
 }
 assert.equal(await upgradeStatus(base), 101, 'same origin upgrades');
 
+// Binary and oversized frames close the socket.
+const bin = await client('bbbbbbbb-bin', 'Bin');
+await until(bin, (s) => s.you, 'Bin joins');
+bin.ws.send(new Uint8Array(64));
+assert.equal(await closeCode(bin.ws), 1003, 'binary frame closes the socket');
+const big = await client('bbbbbbbb-big', 'Big');
+await until(big, (s) => s.you, 'Big joins');
+big.ws.send('x'.repeat(5000));
+assert.equal(await closeCode(big.ws), 1009, 'oversized frame closes the socket');
+
 // A flood is dropped and the socket closed.
 const f = await client('ffffffff-7', 'Flo');
 await until(f, (s) => s.people.some((p) => p.name === 'Flo'), 'Flo joins');
-const closed = new Promise((r) => { f.ws.onclose = (ev) => r(ev.code); });
+const closed = closeCode(f.ws);
 for (let i = 0; i < 200; i++) send(f, { t: 'label', text: `spam ${i}` });
-const code = await Promise.race([closed, sleep(5000).then(() => 'still open')]);
-assert.equal(code, 1008, 'flooding socket closed');
-s = await until(a, (s) => !s.people.some((p) => p.name === 'Flo'), 'Flo removed');
+assert.equal(await closed, 1008, 'flooding socket closed');
+s = await until(a2, (s) => !s.people.some((p) => p.name === 'Flo'), 'Flo removed');
 assert.notEqual(s.label, 'spam 199', 'flood did not land in full');
 
-a.ws.close();
+a2.ws.close();
 o.ws.close();
 c2.ws.close();
 console.log(`smoke ok: ${base} room ${room}`);

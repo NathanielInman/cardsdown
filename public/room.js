@@ -11,9 +11,12 @@ const face = (v) => (v === 'cup' ? CUP : v == null ? '' : esc(v));
 const said = (v) => (v === 'cup' ? 'coffee' : v === '?' ? 'not sure' : v);
 const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 const KEYS = ['0', '1', '2', '3', '5', '8', '?'];
+/** The tab leaves the room after this long in the background, and rejoins when you come back. */
+const HIDDEN_LEAVE_MS = 30 * 60 * 1000;
 
 const slug = decodeURIComponent(location.pathname.split('/')[2] || '');
 const link = `${location.origin}/r/${slug}`;
+const OBS_KEY = `cd-observer:${slug}`;
 
 // This browser's private id. It is sent only to the server, never shown to
 // other people, and every tab and reconnect uses it to keep the same seat.
@@ -25,7 +28,8 @@ const cid = (() => {
   }
   return v;
 })();
-const me = { name: (store.get('cd-name') || '').slice(0, 24), observer: store.get('cd-observer') === '1' };
+// Your name is shared by every room; watching is per room.
+const me = { name: (store.get('cd-name') || '').slice(0, 24), observer: store.get(OBS_KEY) === '1' };
 
 // Remember this room for the landing page.
 (() => {
@@ -37,6 +41,7 @@ const me = { name: (store.get('cd-name') || '').slice(0, 24), observer: store.ge
 })();
 
 $('rname').textContent = slug;
+$('rname').title = slug;
 $('joinroom').textContent = `Room ${slug}`;
 document.title = `${slug} · Cards Down`;
 
@@ -46,6 +51,7 @@ let offset = 0;
 let retry = 0;
 let pingT = null;
 let reconnectT = null;
+let hiddenT = null;
 let lastPong = 0;
 
 /* ---------- Socket ---------- */
@@ -60,7 +66,7 @@ function connect() {
   sock.onopen = () => {
     retry = 0;
     lastPong = Date.now();
-    setConn(true);
+    setConn('live');
     hello();
     pingT = setInterval(() => {
       if (sock.readyState !== 1) return;
@@ -83,12 +89,21 @@ function connect() {
       render();
     }
   };
-  sock.onclose = () => {
+  sock.onclose = (e) => {
     if (ws !== sock) return;
     clearInterval(pingT);
-    setConn(false);
+    setConn('down', e.code === 1008 && e.reason === 'room full' ? 'Room is full' : 'Reconnecting');
     reconnectT = setTimeout(connect, Math.min(10000, 400 * 2 ** retry++));
   };
+}
+
+/** Leave the room without reconnecting (the tab sat in the background). */
+function pause() {
+  clearTimeout(reconnectT);
+  clearInterval(pingT);
+  if (ws) { ws.onclose = null; try { ws.close(1000, 'tab hidden'); } catch { /* ignore */ } }
+  ws = null;
+  setConn('paused', 'Paused while this tab was in the background');
 }
 
 function send(obj) {
@@ -99,9 +114,9 @@ function hello() {
   if (me.name) send({ t: 'hello', cid, name: me.name, observer: me.observer });
 }
 
-function setConn(live) {
-  $('conn').classList.toggle('live', live);
-  $('connmsg').textContent = live ? '' : 'Reconnecting';
+function setConn(mode, msg = '') {
+  $('conn').classList.toggle('live', mode === 'live');
+  $('connmsg').textContent = mode === 'live' ? '' : msg;
 }
 
 /** Check the connection right away when the tab comes back or the network returns. */
@@ -113,24 +128,29 @@ function recheck() {
   ws.send('ping');
   setTimeout(() => { if (lastPong < asked) connect(); }, 4000);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck(); });
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(hiddenT);
+  if (document.hidden) hiddenT = setTimeout(() => { if (document.hidden) pause(); }, HIDDEN_LEAVE_MS);
+  else recheck();
+});
 window.addEventListener('online', recheck);
 
-/** The server is the source of truth for your name and watching status, so all tabs agree. */
+/** The server is the source of truth for your name and watching status, so this room's tabs agree. */
 function adoptSelf() {
   const self = state.people.find((p) => p.id === state.you);
   if (!self || (self.name === me.name && self.observer === me.observer)) return;
   me.name = self.name;
   me.observer = self.observer;
   store.set('cd-name', me.name);
-  store.set('cd-observer', me.observer ? '1' : '0');
+  store.set(OBS_KEY, me.observer ? '1' : '0');
   updateYou();
 }
 
+// Another tab changed your name, or watching in this same room.
 window.addEventListener('storage', (e) => {
-  if (e.key !== 'cd-name' && e.key !== 'cd-observer') return;
+  if (e.key !== 'cd-name' && e.key !== OBS_KEY) return;
   me.name = (store.get('cd-name') || '').slice(0, 24);
-  me.observer = store.get('cd-observer') === '1';
+  me.observer = store.get(OBS_KEY) === '1';
   updateYou();
   render();
 });
@@ -185,41 +205,54 @@ function ellipse(rx, ry, n) {
 
 /**
  * Fit n seats around the table: cards as large as the space allows, name tags
- * narrowed, then dropped to initials, until no two neighbours overlap.
+ * narrowed, then dropped to initials, until no two neighbours overlap and the
+ * middle of the felt stays clear. tagH is the measured height of a name tag.
+ * Returns null when n seats can't fit even at the smallest size.
  */
-function fitSeats(n, w, h) {
+function trySeats(n, w, h, tagH) {
   let cw = Math.max(26, Math.min(86, h * 0.125, w * 0.056));
   let tagW = Math.max(80, Math.min(150, w * 0.3));
   let compact = false;
-  // The middle of the felt (round, label, buttons) needs this much room on each side.
   const centerHalf = Math.min(90, w * 0.22);
   for (let k = 0; k < 60; k++) {
-    const tagH = Math.max(22, Math.min(30, cw * 0.42));
     const seatH = cw * 1.4 + 6 + tagH;
     const seatW = Math.max(cw, compact ? tagH + 6 : tagW);
     const rx = Math.max(30, w / 2 - seatW / 2 - 6);
     const ry = Math.max(30, h / 2 - seatH / 2 - 4);
     const pts = ellipse(rx, ry, n);
-    let ok = true;
+    let ok = rx - seatW / 2 >= centerHalf;
     for (let i = 0; i < n && n > 1 && ok; i++) {
       const a = pts[i];
       const b = pts[(i + 1) % n];
       if (Math.abs(a[0] - b[0]) < seatW + 6 && Math.abs(a[1] - b[1]) < seatH + 4) ok = false;
     }
-    if (rx - seatW / 2 < centerHalf) ok = false;
     if (ok) return { cw, tagW, compact, rx, ry, seatW, seatH, pts };
     const floor = compact ? 20 : 26;
     if (!compact && tagW > 80) tagW -= 10;
     else if (!compact) compact = true;
     else if (cw > floor) cw = Math.max(floor, cw * 0.9);
-    else return { cw, tagW, compact, rx, ry, seatW, seatH, pts };
+    else return null;
   }
   return null;
+}
+
+/** The most seats (up to n) that fit; when some don't, the last seat becomes a "+N" chip. */
+function fitSeats(n, w, h, tagH) {
+  for (let k = Math.max(n, 1); k >= 1; k--) {
+    const fit = trySeats(k, w, h, tagH);
+    if (fit) return { ...fit, shown: k };
+  }
+  const cw = 20;
+  const seatH = cw * 1.4 + 6 + tagH;
+  const rx = Math.max(30, w / 2 - 20);
+  const ry = Math.max(30, h / 2 - seatH / 2 - 4);
+  return { cw, tagW: 80, compact: true, rx, ry, seatW: tagH + 6, seatH, pts: ellipse(rx, ry, 1), shown: 1 };
 }
 
 /* ---------- Render ---------- */
 
 const seatEls = new Map();
+let overflowEl = null;
 
 function render() {
   if (!state) return;
@@ -234,28 +267,33 @@ function render() {
   // Seats: you at the bottom, everyone else clockwise in name order.
   const ordered = [...players].sort((a, b) => (a.id === s.you ? -1 : b.id === s.you ? 1 : 0));
   const table = $('table');
-  const fit = fitSeats(Math.max(ordered.length, 1), table.clientWidth, table.clientHeight);
-  if (fit) {
-    table.style.setProperty('--cw', `${fit.cw}px`);
-    table.style.setProperty('--tagw', `${fit.tagW}px`);
-    table.style.setProperty('--fx', `${Math.max(60, fit.rx * 0.87)}px`);
-    table.style.setProperty('--fy', `${Math.max(60, fit.ry * 0.82)}px`);
-    table.style.setProperty('--clear', `${Math.max(56, Math.min(fit.rx * 0.8, fit.rx - fit.seatW / 2 - 6))}px`);
-    table.classList.toggle('compact', fit.compact);
-  }
+  const sample = seatEls.values().next().value?.querySelector('.who');
+  const tagH = sample?.offsetHeight || 26;
+  const fit = fitSeats(ordered.length, table.clientWidth, table.clientHeight, tagH);
+  const overflow = fit.shown < ordered.length;
+  const shown = overflow ? ordered.slice(0, Math.max(0, fit.shown - 1)) : ordered;
+  table.style.setProperty('--cw', `${fit.cw}px`);
+  table.style.setProperty('--tagw', `${fit.tagW}px`);
+  table.style.setProperty('--fx', `${Math.max(60, fit.rx * 0.87)}px`);
+  table.style.setProperty('--fy', `${Math.max(60, fit.ry * 0.82)}px`);
+  table.style.setProperty('--clear', `${Math.max(56, Math.min(fit.rx * 0.8, fit.rx - fit.seatW / 2 - 6))}px`);
+  table.classList.toggle('compact', fit.compact);
+
   const seen = new Set();
-  ordered.forEach((p, i) => {
+  shown.forEach((p, i) => {
     let el = seatEls.get(p.id);
     if (!el) {
       el = document.createElement('div');
       el.className = 'seat';
       el.setAttribute('role', 'listitem');
       el.innerHTML = '<div class="pc empty" aria-hidden="true"><div class="pc-in"><div class="face back"></div><div class="face front"></div></div></div><div class="who" aria-hidden="true"><span class="av"></span><span class="nm"></span></div>';
+      // With initials only, a tap shows the full name.
+      el.addEventListener('click', () => { if (table.classList.contains('compact')) toast(el.title); });
       $('seats').appendChild(el);
       seatEls.set(p.id, el);
     }
     seen.add(p.id);
-    const [x, y] = fit ? fit.pts[i] : [0, 0];
+    const [x, y] = fit.pts[i];
     el.style.left = `calc(50% + ${x}px)`;
     el.style.top = `calc(50% + ${y}px)`;
     const isMe = p.id === s.you;
@@ -264,7 +302,7 @@ function render() {
     el.querySelector('.nm').textContent = isMe ? `${p.name} (you)` : p.name;
     el.title = p.name;
     const out = !!(st?.split && (p.id === st.lo.id || p.id === st.hi.id));
-    el.setAttribute('aria-label', `${p.name}${isMe ? ' (you)' : ''}: ${s.revealed ? (p.v ? said(p.v) + (out ? ', outlier' : '') : 'no vote') : p.voted ? 'voted' : 'thinking'}`);
+    el.setAttribute('aria-label', `${p.name}${isMe ? ' (you)' : ''}: ${seatState(p, out)}`);
     const pc = el.querySelector('.pc');
     pc.style.setProperty('--i', String(i));
     const front = pc.querySelector('.front');
@@ -282,6 +320,27 @@ function render() {
     if (!seen.has(k)) { el.remove(); seatEls.delete(k); }
   }
 
+  // More players than fit: a chip in the last seat says how many; the side panel lists everyone.
+  if (overflow) {
+    if (!overflowEl) {
+      overflowEl = document.createElement('div');
+      overflowEl.className = 'seat overflow';
+      overflowEl.setAttribute('role', 'listitem');
+      overflowEl.addEventListener('click', () => toast(overflowEl.title));
+      $('seats').appendChild(overflowEl);
+    }
+    const [x, y] = fit.pts[Math.max(0, fit.shown - 1)];
+    const rest = ordered.slice(shown.length);
+    overflowEl.style.left = `calc(50% + ${x}px)`;
+    overflowEl.style.top = `calc(50% + ${y}px)`;
+    overflowEl.textContent = `+${rest.length}`;
+    overflowEl.title = rest.map((p) => p.name).join(', ');
+    overflowEl.setAttribute('aria-label', `${rest.length} more: ${rest.map((p) => `${p.name} ${seatState(p, false)}`).join(', ')}`);
+  } else if (overflowEl) {
+    overflowEl.remove();
+    overflowEl = null;
+  }
+
   // Center of the table
   $('round').textContent = `Round ${s.round}`;
   syncLabel();
@@ -289,18 +348,28 @@ function render() {
   const seated = players.filter((p) => !p.observer);
   $('status').textContent = statusText(st, seated, watchers);
   $('go').innerHTML = s.revealed ? 'Next round<span class="kbd" aria-hidden="true">N</span>' : 'Reveal cards<span class="kbd" aria-hidden="true">R</span>';
-  $('revote').hidden = !s.revealed;
+  if (s.revealed === $('revote').hidden) {
+    // Don't strand keyboard focus on a button that is about to disappear.
+    if (document.activeElement === $('revote')) $('go').focus();
+    $('revote').hidden = !s.revealed;
+  }
 
   // Hand: cards stay focusable after the reveal so keyboard focus isn't thrown away.
   for (const b of handEl.children) {
     b.setAttribute('aria-pressed', String(b.dataset.v === myVote));
     b.setAttribute('aria-disabled', String(s.revealed));
   }
+  if (me.observer && handEl.contains(document.activeElement)) $('sit').focus();
   handEl.hidden = me.observer;
   $('watching').hidden = !me.observer;
 
   $('auto').checked = s.autoReveal;
   renderSide(players, watchers, st);
+}
+
+function seatState(p, out) {
+  if (state.revealed) return p.v ? said(p.v) + (out ? ', outlier' : '') : 'no vote';
+  return p.voted ? 'voted' : 'thinking';
 }
 
 function statusText(st, seated, watchers) {
@@ -309,6 +378,7 @@ function statusText(st, seated, watchers) {
     if (!st.count) return 'No numbers played';
     if (st.consensus) return `Consensus on ${st.mode}`;
     if (st.count === 1) return `One vote: ${st.mode}`;
+    if (st.unanimous) return `Every number was ${st.mode}`;
     return `Spread ${st.lo.v} to ${st.hi.v}`;
   }
   if (!seated.length) return 'Nobody is seated yet';
@@ -316,17 +386,19 @@ function statusText(st, seated, watchers) {
   return `${seated.filter((p) => p.voted).length} of ${seated.length} voted`;
 }
 
-/** Screen readers hear the reveal and each new round, not every vote. */
+/** Screen readers hear the reveal, a revote and each new round, not every vote. */
 function announce(prev, s) {
   let msg = '';
   if (prev && !prev.revealed && s.revealed) {
     const cards = s.people.filter((p) => p.v);
     const st = summarize(cards.map((p) => ({ v: p.v, name: p.name })));
     msg = `Cards revealed. ${cards.map((p) => `${p.name} ${said(p.v)}`).join(', ')}.`;
-    if (st.count) msg += ` Average ${fmt(st.avg)}, most common ${st.mode}.`;
+    if (st.count) msg += ` Average ${fmt(st.avg)}, ${st.mode ? `most common ${st.mode}` : 'no card repeated'}.`;
     if (st.split) msg += ` ${st.lo.name} and ${st.hi.name} see this differently; hear from them first.`;
   } else if (prev && prev.round !== s.round) {
     msg = `Round ${s.round}. Cards are face down.`;
+  } else if (prev && prev.revealed && !s.revealed) {
+    msg = 'Cards back in hands. Vote again.';
   }
   if (msg) $('announce').textContent = msg;
 }
@@ -334,7 +406,9 @@ function announce(prev, s) {
 function renderSide(players, watchers, st) {
   const s = state;
   const side = $('side');
-  const focused = document.activeElement?.closest?.('#side [data-act]')?.dataset.act;
+  const active = document.activeElement;
+  const focused = active?.closest?.('#side [data-act]')?.dataset.act;
+  const focusedLog = active?.id === 'loghead';
   let h = '';
   if (!s.revealed) {
     const seated = players.filter((p) => !p.observer);
@@ -356,7 +430,7 @@ function renderSide(players, watchers, st) {
       + `<div class="stat"><div class="l">Average</div><div class="v">${fmt(st.avg)}</div></div>`
       + `<div class="stat"><div class="l">Median</div><div class="v">${fmt(st.med)}</div></div>`
       + `<div class="stat"><div class="l">Agreement</div><div class="v">${Math.round(st.agree * 100)}%</div></div>`
-      + `<div class="stat"><div class="l">Most common</div><div class="v">${esc(st.mode)}</div></div></div></section>`;
+      + `<div class="stat"><div class="l">Most common</div><div class="v">${st.mode ? esc(st.mode) : '<span class="none">none</span>'}</div></div></div></section>`;
     const groups = new Map();
     for (const p of players) if (p.v) (groups.get(p.v) || groups.set(p.v, []).get(p.v)).push(p.name);
     const order = DECK.filter((v) => groups.has(v));
@@ -367,18 +441,29 @@ function renderSide(players, watchers, st) {
       h += `<div class="hrow${v === st.mode ? ' top' : ''}"><span class="val">${face(v)}</span><span class="barw"><span class="fill" style="width:${Math.max(20, (names.length / max) * 100)}%"></span><span class="names">${esc(names.join(', '))}</span></span></div>`;
     }
     h += '</div>';
+    const passed = st.abstained === 1 ? '1 person passed' : `${st.abstained} people passed`;
     if (st.consensus) h += `<p class="prompt ok">Everyone played ${esc(st.mode)}. Record it and move on.</p>`;
     else if (st.split) h += `<p class="prompt"><b>${esc(st.lo.name)}</b> (${esc(st.lo.v)}) and <b>${esc(st.hi.name)}</b> (${esc(st.hi.v)}) see this differently. Hear from them first, then vote again.</p>`;
+    else if (st.unanimous) h += `<p class="prompt ok">Every number was ${esc(st.mode)}, and ${passed}. Check they're happy, then move on.</p>`;
+    else if (st.count > 1 && !st.mode) h += `<p class="prompt ok">No card repeated. The median is ${fmt(st.med)}, so the log will record ${esc(st.suggest)}.</p>`;
     else if (st.count > 1) h += `<p class="prompt ok">Close enough. Suggest ${esc(st.mode)} and confirm.</p>`;
   }
   if (watchers.length) {
     h += `<p class="note">Watching: ${watchers.map((w) => esc(w.name)).join(', ')}</p>`;
   }
+  if (s.note) h += `<p class="note activity">${esc(s.note.text)} · ${ago(s.note.at)}${s.canUndo ? ' <button type="button" class="linkish" data-act="undo">Undo</button>' : ''}</p>`;
   h += logHtml();
   h += `<div class="keys"><span>${KEYS.map((k) => `<span class="kbd">${k}</span>`).join(' ')} vote</span><span><span class="kbd">R</span> reveal</span><span><span class="kbd">N</span> next</span></div>`;
   side.innerHTML = h;
   // Rebuilding the panel must not throw away keyboard focus.
-  if (focused) side.querySelector(`[data-act="${focused}"]`)?.focus();
+  const again = focused && side.querySelector(`[data-act="${focused}"]`);
+  if (again) again.focus();
+  else if (focused || focusedLog) $('loghead')?.focus();
+}
+
+function ago(ts) {
+  const mins = Math.round((Date.now() + offset - ts) / 60000);
+  return mins < 1 ? 'just now' : mins === 1 ? '1 minute ago' : `${mins} minutes ago`;
 }
 
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -391,8 +476,9 @@ function dayName(ts) {
 let clearArmed = false;
 function logHtml() {
   const log = state.log;
-  if (!log.length) return '<section class="log"><h3>Round log</h3><p class="note">Each finished round lands here with its most common vote.</p></section>';
-  let h = `<section class="log"><h3>Round log<span class="acts"><button type="button" data-act="copy">Copy</button><button type="button" data-act="clear"${clearArmed ? ' class="danger"' : ''}>${clearArmed ? 'Clear for everyone?' : 'Clear'}</button></span></h3>`;
+  const head = '<h3 id="loghead" tabindex="-1">Round log';
+  if (!log.length) return `<section class="log">${head}</h3><p class="note">Each finished round lands here with its most common vote.</p></section>`;
+  let h = `<section class="log">${head}<span class="acts"><button type="button" data-act="copy">Copy</button><button type="button" data-act="clear"${clearArmed ? ' class="danger"' : ''}>${clearArmed ? 'Clear for everyone?' : 'Clear'}</button></span></h3>`;
   let lastDay = null;
   for (const l of [...log].reverse()) {
     const day = dayName(l.at);
@@ -406,31 +492,49 @@ function logHtml() {
 
 let labelT = null;
 let labelDirty = false;
+let labelSent = null;
 let labelRound = null;
 const labelEl = $('label');
 
-/** Show the shared label, except while you are typing; a new round always replaces it. */
+/**
+ * Show the shared label, except while you are editing it: your text wins until
+ * the server echoes it back. A new round always replaces it.
+ */
 function syncLabel() {
   const newRound = labelRound !== state.round;
   if (newRound) {
     clearTimeout(labelT);
     labelDirty = false;
+    labelSent = null;
     labelRound = state.round;
   }
-  if ((newRound || !labelDirty) && labelEl.value !== state.label) labelEl.value = state.label;
+  if (labelSent !== null && state.label === labelSent) labelSent = null;
+  const editing = labelDirty || labelSent !== null || document.activeElement === labelEl;
+  if ((newRound || !editing) && labelEl.value !== state.label) labelEl.value = state.label;
+  labelEl.title = state.label;
+}
+
+function sendLabel() {
+  clearTimeout(labelT);
+  labelDirty = false;
+  labelSent = cleanText(labelEl.value).slice(0, 80);
+  send({ t: 'label', text: labelEl.value });
+}
+
+/** Same cleaning as the server, so the echo can be matched to what was sent. */
+function cleanText(v) {
+  return v.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}ᅟᅠㅤﾠ⠀͏]/gu, '').replace(/\s+/g, ' ').trim();
 }
 
 labelEl.addEventListener('input', () => {
   labelDirty = true;
   clearTimeout(labelT);
-  labelT = setTimeout(() => { labelDirty = false; send({ t: 'label', text: labelEl.value }); }, 350);
+  labelT = setTimeout(sendLabel, 350);
 });
 labelEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') labelEl.blur(); });
 labelEl.addEventListener('blur', () => {
-  clearTimeout(labelT);
-  if (labelDirty) send({ t: 'label', text: labelEl.value });
-  labelDirty = false;
-  if (state && labelEl.value !== state.label) labelEl.value = state.label;
+  if (labelDirty) sendLabel();
+  else if (state && labelSent === null && labelEl.value !== state.label) labelEl.value = state.label;
 });
 
 /* ---------- Actions ---------- */
@@ -439,28 +543,33 @@ function reveal() { if (state && !state.revealed) send({ t: 'reveal' }); }
 function next() { if (state?.revealed) send({ t: 'next' }); }
 
 $('go').addEventListener('click', () => (state?.revealed ? next() : reveal()));
-$('revote').addEventListener('click', () => send({ t: 'revote' }));
+$('revote').addEventListener('click', () => { $('go').focus(); send({ t: 'revote' }); });
 $('auto').addEventListener('change', (e) => send({ t: 'auto', on: e.target.checked }));
 
 $('side').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-act]');
   if (!b || !state) return;
-  if (b.dataset.act === 'copy') {
+  const act = b.dataset.act;
+  if (act === 'copy') {
     // Copy the most recent day's rounds, oldest first.
     const last = state.log[state.log.length - 1];
     const day = new Date(last.at).toDateString();
     const lines = state.log.filter((l) => new Date(l.at).toDateString() === day)
       .map((l) => `Round ${l.n}: ${l.est === 'cup' ? 'coffee' : l.est}${l.label ? ` (${l.label})` : ''}`);
     copy(lines.join('\n'), 'Round log copied');
-  } else if (b.dataset.act === 'clear') {
+  } else if (act === 'clear') {
     if (clearArmed) {
       clearArmed = false;
+      $('loghead')?.focus();
       send({ t: 'clearlog' });
     } else {
       clearArmed = true;
       render();
       setTimeout(() => { if (clearArmed) { clearArmed = false; render(); } }, 4000);
     }
+  } else if (act === 'undo') {
+    $('loghead')?.focus();
+    send({ t: 'undoclear' });
   }
 });
 
@@ -476,6 +585,7 @@ async function copy(text, done) {
 }
 
 function toast(msg) {
+  if (!msg) return;
   const t = $('toast');
   t.textContent = msg;
   t.classList.add('show');
@@ -520,17 +630,29 @@ function openJoin(first) {
   $('joinname').value = me.name;
   $('joinobs').checked = me.observer;
   $('joincancel').hidden = first;
+  $('joinerr').textContent = '';
   $('join').showModal();
   $('joinname').focus();
 }
 
+/** Same rule as the server: a name needs at least one visible letter, digit or symbol. */
+function cleanName(v) {
+  const name = cleanText(v).replace(/\(\s*you\s*\)/giu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  return /[\p{L}\p{N}\p{S}]/u.test(name) ? name : '';
+}
+
 $('joinform').addEventListener('submit', (e) => {
-  const name = $('joinname').value.replace(/\s+/g, ' ').trim().slice(0, 24);
-  if (!name) { e.preventDefault(); return; }
+  const name = cleanName($('joinname').value);
+  if (!name) {
+    e.preventDefault();
+    $('joinerr').textContent = 'Use at least one letter or number.';
+    $('joinname').focus();
+    return;
+  }
   me.name = name;
   me.observer = $('joinobs').checked;
   store.set('cd-name', me.name);
-  store.set('cd-observer', me.observer ? '1' : '0');
+  store.set(OBS_KEY, me.observer ? '1' : '0');
   updateYou();
   if (!ws || ws.readyState > 1) connect();
   else hello();
@@ -542,9 +664,10 @@ $('joincancel').addEventListener('click', () => $('join').close());
 $('you').addEventListener('click', () => openJoin(false));
 $('sit').addEventListener('click', () => {
   me.observer = false;
-  store.set('cd-observer', '0');
+  store.set(OBS_KEY, '0');
   hello();
   render();
+  handEl.querySelector('.hc')?.focus();
 });
 
 new ResizeObserver(() => render()).observe($('table'));
