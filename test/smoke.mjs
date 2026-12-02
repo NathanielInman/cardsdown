@@ -23,6 +23,9 @@ assert.equal(page.headers.get('x-robots-tag'), 'noindex', 'room pages are noinde
 // Crawlers are turned away from rooms; chat link previews are not.
 const bot = await fetch(`${base}/r/${room}`, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)' } });
 assert.equal(bot.status, 403, 'AI crawler refused');
+for (const ua of ['Claude-SearchBot/1.0', 'ChatGPT-User/1.0', 'OAI-SearchBot/1.0', 'MistralAI-User/1.0']) {
+  assert.equal((await fetch(`${base}/r/${room}`, { headers: { 'User-Agent': ua } })).status, 403, `${ua} refused`);
+}
 const slack = await fetch(`${base}/r/${room}`, { headers: { 'User-Agent': 'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)' } });
 assert.equal(slack.status, 200, 'Slack link preview allowed');
 

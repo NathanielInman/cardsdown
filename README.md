@@ -90,6 +90,7 @@ Rooms are for people, so the site avoids spending anything on crawlers:
 - Static files never run the Worker, so crawling the landing page, fonts or `robots.txt` costs nothing.
 - [`robots.txt`](public/robots.txt) keeps search engines out of rooms, lets chat apps read room links for their previews, and keeps AI crawlers and SEO bots out entirely.
 - Room pages answer known AI crawlers, SEO bots, scraping libraries and headless browsers with a short 403, before anything else runs. Slack, Teams, Discord, iMessage and other link previewers still get the preview.
+- On cardsdown.com itself, Cloudflare also blocks AI training, search, user and agent bots for the whole site, refuses anything but GET and HEAD, refuses room sockets without the site's Origin, and redirects `www`, all before the Worker runs. These are zone settings, not in this repo.
 - A room only wakes when a browser that has typed a name opens its WebSocket: the page doesn't connect until you join, and sockets without the site's Origin are refused by the Worker.
 
 ## Running your own

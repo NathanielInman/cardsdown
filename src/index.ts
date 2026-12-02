@@ -13,7 +13,7 @@ const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
  * running anything else.
  */
 const UNWANTED_BOTS =
-  /GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-Web|anthropic-ai|CCBot|PerplexityBot|Perplexity-User|Bytespider|Amazonbot|meta-externalagent|meta-externalfetcher|FacebookBot|Applebot(?!.*LinkExpanding)|cohere-ai|cohere-training|Diffbot|ImagesiftBot|Omgilibot|omgili|YouBot|Timpibot|AI2Bot|Ai2Bot-Dolma|DuckAssistBot|PetalBot|AhrefsBot|SemrushBot|MJ12bot|DotBot|DataForSeoBot|BLEXBot|Barkrowler|serpstatbot|SeznamBot|Yandex|Baiduspider|Sogou|MegaIndex|ZoominfoBot|python-requests|python-httpx|aiohttp|Go-http-client|okhttp|Scrapy|HeadlessChrome|PhantomJS|curl\/|wget/i;
+  /GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-Web|Claude-User|Claude-SearchBot|anthropic-ai|MistralAI-User|GoogleOther|Google-CloudVertexBot|Google-NotebookLM|Gemini-Deep-Research|NovaAct|Operator\/|Manus-User|CCBot|PerplexityBot|Perplexity-User|Bytespider|Amazonbot|meta-externalagent|meta-externalfetcher|FacebookBot|Applebot(?!.*LinkExpanding)|cohere-ai|cohere-training|Diffbot|ImagesiftBot|Omgilibot|omgili|YouBot|Timpibot|AI2Bot|Ai2Bot-Dolma|DuckAssistBot|PetalBot|AhrefsBot|SemrushBot|MJ12bot|DotBot|DataForSeoBot|BLEXBot|Barkrowler|serpstatbot|SeznamBot|Yandex|Baiduspider|Sogou|MegaIndex|ZoominfoBot|python-requests|python-httpx|aiohttp|Go-http-client|okhttp|Scrapy|HeadlessChrome|PhantomJS|curl\/|wget/i;
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
