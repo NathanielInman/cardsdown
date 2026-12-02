@@ -201,6 +201,8 @@ dialog .checkline input { margin-top: 4px; accent-color: var(--felt) }
 }
 @media (max-width: 560px) {
   .bar .seg, .bar .switch .txt { display: none }
+  /* Keep the middle of the table clear of the side seats' name tags. */
+  .center { padding: 0 21% }
 }
 
 /* ---------- Landing ---------- */
