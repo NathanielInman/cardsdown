@@ -61,7 +61,7 @@ The deck is `0 ½ 1 2 3 5 8 13 21 ? ☕`. Question marks and coffee cards never 
 
 Every seat shows its owner's name; a second "Ana" joins as "Ana 2". On a crowded table the name tags shrink to initials (tap one to see the name), and if the seats still don't fit, the last one becomes a "+N" chip while the side panel lists everyone. A tab that stays in the background for 30 minutes leaves the room and rejoins when you come back.
 
-Nothing to configure and nothing kept that you don't need: no accounts, no analytics, no request logs, no third-party scripts or fonts. A room nobody has used for six hours starts back at round 1 (a round left revealed is logged first), and one nobody has used for 90 days is deleted.
+Nothing to configure and nothing kept that you don't need: no accounts, no analytics script, no request logs, no third-party scripts or fonts. (Cloudflare counts requests at its edge, as it does for every site it serves, and those totals are the only usage figures anyone reads.) A room nobody has used for six hours starts back at round 1 (a round left revealed is logged first), and one nobody has used for 90 days is deleted.
 
 ## How it works
 
@@ -78,7 +78,7 @@ browser ──WebSocket──▶ Worker (cardsdown.com) ──▶ Room Durable O
   - A connection that doesn't join within 10 seconds is closed, and a seat whose connection goes quiet for 70 seconds (a sleeping laptop) is dropped.
   - About 10 messages a second per connection; floods, binary frames and oversized messages close it.
   - Names need a visible letter, digit or symbol. Names and labels lose invisible, blank-looking and text-reversing characters.
-  - Changes are written to storage at most every two seconds, except reveals, new rounds and log changes, which are written at once.
+  - A room writes to storage at most once every two seconds, however fast people click.
 - [`public/logic.js`](public/logic.js) holds the deck and the vote summary (average, median, agreement, split), shared by the browser and the Worker.
 - [`public/room.js`](public/room.js) and [`public/home.js`](public/home.js) are the pages: plain ES modules with no build step and no framework.
 - Fonts are [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) and [Instrument Sans](https://github.com/Instrument/instrument-sans), served from the site itself under the SIL Open Font License ([`licenses/`](licenses)); labels use the system monospace font.

@@ -59,7 +59,11 @@ const IDLE_MS = 90 * DAY;
 const SESSION_GAP_MS = 6 * 60 * MINUTE;
 /** A socket that hasn't sent a message or a keep-alive ping for this long is treated as gone. */
 const STALE_MS = 70 * SECOND;
-/** Changes are written at most this often; reveals, new rounds and log changes are written at once. */
+/**
+ * A room writes at most this often. Reveals, new rounds and log changes skip the wait when
+ * the last write is older than this, but never write faster: anyone in a room can repeat them,
+ * and Workers Free shares 100,000 row writes a day across every room.
+ */
 const SAVE_DELAY_MS = 2 * SECOND;
 /** lastActive alone is written back at most this often. */
 const ACTIVE_WRITE_MS = 10 * MINUTE;
@@ -135,6 +139,7 @@ export class Room extends DurableObject<Env> {
   private alarmAt: number | null | undefined;
   private saveT: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
+  private lastFlush = 0;
   private buckets = new WeakMap<WebSocket, { tokens: number; at: number }>();
   private seen = new WeakMap<WebSocket, number>();
   private closing = new WeakSet<WebSocket>();
@@ -512,12 +517,12 @@ export class Room extends DurableObject<Env> {
   }
 
   /**
-   * Batch writes: a change is saved within SAVE_DELAY_MS, important ones at once,
-   * and lastActive alone at most every ACTIVE_WRITE_MS. The alarm moves at most daily.
+   * Batch writes: a change is saved within SAVE_DELAY_MS, important ones at once
+   * unless the room has just written, and lastActive alone at most every ACTIVE_WRITE_MS. The alarm moves at most daily.
    */
   private async save(changed: boolean, now: number, urgent = false) {
     if (changed) this.dirty = true;
-    if (urgent && this.dirty) return this.flush();
+    if (urgent && this.dirty && now - this.lastFlush >= SAVE_DELAY_MS) return this.flush();
     if (!this.dirty && now - this.savedActive >= ACTIVE_WRITE_MS) {
       this.dirty = true;
       return this.flush();
@@ -536,6 +541,7 @@ export class Room extends DurableObject<Env> {
     if (!this.dirty) return;
     this.dirty = false;
     const now = Date.now();
+    this.lastFlush = now;
     await this.ctx.storage.put('s', this.s);
     this.savedActive = this.s.lastActive;
     if (this.alarmAt === undefined) this.alarmAt = await this.ctx.storage.getAlarm();
