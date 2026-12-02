@@ -1,5 +1,5 @@
 // Renders the pictures that ship with the site and the README:
-//   public/og.png                 link preview, from docs/og/og.html
+//   public/og.png                 square link preview, from docs/og/og.html
 //   docs/assets/screens/*.png     README screenshots of the room "platform"
 // Usage: npm run images. It starts its own wrangler dev with empty storage.
 // Set CHROME to your Chrome or Chromium binary if it isn't at the default path.
@@ -26,7 +26,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME || '/
 
 // Link preview
 {
-  const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+  const page = await browser.newPage({ viewport: { width: 800, height: 800 } });
   await page.goto(pathToFileURL(path.join(root, 'docs/og/og.html')).href);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: path.join(root, 'public/og.png') });
