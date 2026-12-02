@@ -8,9 +8,12 @@
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
     "smoke": "node test/smoke.mjs",
+    "images": "node scripts/images.mjs",
+    "hero": "python3 docs/assets/hero.py",
     "deploy": "npm run check && npm test && wrangler deploy"
   },
   "devDependencies": {
+    "playwright-core": "^1.57.0",
     "typescript": "^5.9.3",
     "wrangler": "^4.160.1"
   }
