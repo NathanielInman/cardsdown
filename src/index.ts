@@ -40,12 +40,33 @@ export default {
       if (parts[2] !== slug || parts.length === 4) {
         return Response.redirect(`${url.origin}/r/${slug}${url.search}`, 301);
       }
-      return env.ASSETS.fetch(new Request(new URL('/room', url), req));
+      return roomPage(env, req, url, slug);
     }
 
     return env.ASSETS.fetch(req);
   },
 } satisfies ExportedHandler<Env>;
+
+/** The room page, with its title and link preview naming the room (Slack, Teams, iMessage). */
+async function roomPage(env: Env, req: Request, url: URL, slug: string): Promise<Response> {
+  const page = await env.ASSETS.fetch(new Request(new URL('/room', url), req));
+  if (!page.ok) return page;
+  const set = (content: string) => ({
+    element(el: Element) {
+      el.setAttribute('content', content);
+    },
+  });
+  return new HTMLRewriter()
+    .on('title', {
+      element(el) {
+        el.setInnerContent(`${slug} · Cards Down`);
+      },
+    })
+    .on('meta[property="og:title"]', set(`Planning poker: ${slug}`))
+    .on('meta[property="og:description"]', set(`Take a seat at the ${slug} table. Type a name and vote. No account needed.`))
+    .on('meta[property="og:url"]', set(`${url.origin}/r/${slug}`))
+    .transform(page);
+}
 
 async function notFound(env: Env, req: Request): Promise<Response> {
   const page = await env.ASSETS.fetch(new Request(new URL('/404', req.url)));
