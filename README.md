@@ -52,14 +52,16 @@ Go to [cardsdown.com](https://cardsdown.com), name a room (`platform`, `mobile-s
 |---|---|
 | **Vote** | Click a card, or press <kbd>0</kbd> <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>5</kbd> <kbd>8</kbd> <kbd>?</kbd>. Click it again to take it back. |
 | **Reveal** | The button on the table or <kbd>R</kbd>. Anyone can reveal. Turn on **Auto-reveal** to flip as soon as everyone seated has voted. |
-| **Next round** | <kbd>N</kbd> logs the most common vote and clears the table. **Vote again** clears it without logging. |
+| **Next round** | <kbd>N</kbd> logs the round and clears the table. The log records the most common card (a tie goes to the larger one), or, when no card repeats, the card nearest the median. **Vote again** appears after a reveal and clears the table without logging. |
 | **Label** | Optional. Type a ticket key or a few words on the table and it travels with the round into the log. |
-| **Watch** | Click your name and tick *Just watching* to sit out without blocking auto-reveal. |
-| **Round log** | Grouped by day. **Copy** puts the latest day on your clipboard for a ticket or Slack. |
+| **Watch** | Click your name and tick *Just watching* to sit out without blocking auto-reveal. Watching is set per room. |
+| **Round log** | Grouped by day. **Copy** puts the latest day on your clipboard for a ticket or Slack. **Clear** asks twice, says who cleared it, and can be undone for ten minutes. |
 
-The deck is `0 ½ 1 2 3 5 8 13 21 ? ☕`. Question marks and coffee cards never count toward the average. When the lowest and highest votes are three or more cards apart (3 and 13, or 2 and 8), both are outlined and named so they speak first.
+The deck is `0 ½ 1 2 3 5 8 13 21 ? ☕`. Question marks and coffee cards never count toward the average, but they do count against agreement: the table only glows for consensus when everyone played the same number. When the lowest and highest votes are three or more cards apart (3 and 13, or 2 and 8), both are outlined and named so they speak first. Reveals, revotes, clearing the log and auto-reveal changes show who did them.
 
-Nothing to configure and nothing kept that you don't need: no accounts, no analytics, no request logs, no third-party scripts or fonts. A room nobody has used for six hours starts back at round 1, and one nobody has used for 90 days is deleted.
+Every seat shows its owner's name; a second "Ana" joins as "Ana 2". On a crowded table the name tags shrink to initials (tap one to see the name), and if the seats still don't fit, the last one becomes a "+N" chip while the side panel lists everyone. A tab that stays in the background for 30 minutes leaves the room and rejoins when you come back.
+
+Nothing to configure and nothing kept that you don't need: no accounts, no analytics, no request logs, no third-party scripts or fonts. A room nobody has used for six hours starts back at round 1 (a round left revealed is logged first), and one nobody has used for 90 days is deleted.
 
 ## How it works
 
@@ -69,12 +71,26 @@ browser ──WebSocket──▶ Worker (cardsdown.com) ──▶ Room Durable O
    └── static files ◀────────┘ public/
 ```
 
-- [`src/index.ts`](src/index.ts) is the Worker. It redirects `www`, serves `/r/:room` with that room's name in the title and link preview, and routes `/ws/:room` sockets to the room's Durable Object. Everything else is a static file from [`public/`](public).
+- [`src/index.ts`](src/index.ts) is the Worker, and it only runs for `/r/*` and `/ws/*` (`run_worker_first` in [`wrangler.jsonc`](wrangler.jsonc)). It serves `/r/:room` with that room's name in the title and link preview, and routes `/ws/:room` sockets to the room's Durable Object, only over HTTPS and only from a page on the same site. Everything else is a static file from [`public/`](public) that Cloudflare serves without running any code.
 - [`src/room.ts`](src/room.ts) is the `Room` Durable Object. It sends each socket its own view, so other people's cards never leave the server before the reveal. Each browser has a private id that only the server sees; everyone else sees a separate seat id, so nobody can take over another person's seat. The round log records exactly the cards on the table. Sockets use the hibernation API, so a quiet room costs nothing between meetings.
-- Limits keep one person from spoiling a room: 100 connections per room (40 from one network), connections that don't join within 10 seconds are closed when space is needed, and a socket sending more than about 10 messages a second is dropped. Names and labels lose invisible and text-reversing characters.
+- Limits keep one person from spoiling a room:
+  - 100 connections per room and 40 per network (an IPv4 address, or an IPv6 /64). When the room is full, the network holding the most connections gives up a watcher or someone who hasn't voted.
+  - A connection that doesn't join within 10 seconds is closed, and a seat whose connection goes quiet for 70 seconds (a sleeping laptop) is dropped.
+  - About 10 messages a second per connection; floods, binary frames and oversized messages close it.
+  - Names need a visible letter, digit or symbol. Names and labels lose invisible, blank-looking and text-reversing characters.
+  - Changes are written to storage at most every two seconds, except reveals, new rounds and log changes, which are written at once.
 - [`public/logic.js`](public/logic.js) holds the deck and the vote summary (average, median, agreement, split), shared by the browser and the Worker.
 - [`public/room.js`](public/room.js) and [`public/home.js`](public/home.js) are the pages: plain ES modules with no build step and no framework.
-- Fonts are [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), [Instrument Sans](https://github.com/Instrument/instrument-sans) and [IBM Plex Mono](https://github.com/IBM/plex), served from the site itself under the SIL Open Font License ([`licenses/`](licenses)).
+- Fonts are [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) and [Instrument Sans](https://github.com/Instrument/instrument-sans), served from the site itself under the SIL Open Font License ([`licenses/`](licenses)); labels use the system monospace font.
+
+## Crawlers and bots
+
+Rooms are for people, so the site avoids spending anything on crawlers:
+
+- Static files never run the Worker, so crawling the landing page, fonts or `robots.txt` costs nothing.
+- [`robots.txt`](public/robots.txt) keeps search engines out of rooms, lets chat apps read room links for their previews, and keeps AI crawlers and SEO bots out entirely.
+- Room pages answer known AI crawlers, SEO bots, scraping libraries and headless browsers with a short 403, before anything else runs. Slack, Teams, Discord, iMessage and other link previewers still get the preview.
+- A room only wakes when a browser that has typed a name opens its WebSocket: the page doesn't connect until you join, and sockets without the site's Origin are refused by the Worker.
 
 ## Running your own
 
@@ -87,11 +103,23 @@ npm test         # vote summary unit tests
 npm run smoke    # end-to-end against the running `npm run dev` (start that first, in another terminal)
 ```
 
-The smoke test covers voting, hidden votes, the reveal, the round log, auto-reveal, observers, identity and origin checks, and flood limits.
+The smoke test covers voting, hidden votes, the reveal, the round log, auto-reveal, observers, names, undo, identity, origin and crawler checks, and flood limits. The session reset and dead-connection cleanup take hours and minutes in production, so they have their own test against a server with those timeouts cut to seconds:
 
-To deploy under your own domain, change the `routes` in [`wrangler.jsonc`](wrangler.jsonc) and the `wss://` host in [`public/_headers`](public/_headers), then `npm run deploy` (typecheck, tests, `wrangler deploy`). `node test/smoke.mjs https://your.domain` checks the live site. A team fits comfortably in the Workers free plan.
+```sh
+npm run dev:timeouts   # wrangler dev with a 3 second session gap and 4 second quiet-connection limit
+npm run timeouts       # in another terminal
+```
 
-The pictures are generated: `npm run hero` redraws the animated hero above ([`docs/assets/hero.py`](docs/assets/hero.py)), and `npm run images` renders the link preview (`public/og.png`) and these screenshots in headless Chrome against a throwaway local server. It looks for Chrome at `/usr/bin/google-chrome-stable`; set `CHROME` to point elsewhere (on a Mac, `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`).
+To deploy under your own domain:
+
+1. Change the `routes` in [`wrangler.jsonc`](wrangler.jsonc).
+2. Replace `cardsdown.com` in [`public/_headers`](public/_headers) (the `wss://` host), and in the canonical and Open Graph tags (`og:url`, `og:image`) of [`public/index.html`](public/index.html) and [`public/room.html`](public/room.html). Room pages rewrite `og:url` themselves, but the image address is fixed.
+3. In the Cloudflare dashboard for the zone, turn on *Always Use HTTPS* and HSTS, and redirect `www` to the bare domain if you route it.
+4. `npm run deploy` (typecheck, tests, `wrangler deploy`), then `node test/smoke.mjs https://your.domain` to check the live site.
+
+A team fits comfortably in the Workers free plan.
+
+The pictures are generated: `npm run hero` redraws the animated hero above ([`docs/assets/hero.py`](docs/assets/hero.py)), and `npm run images` renders the link preview (`public/og.png`) and these screenshots in headless Chrome against a throwaway local server. It looks for Chrome at `/usr/bin/google-chrome-stable`; set `CHROME` to point elsewhere (on a Mac, `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`), and `PORT` if 8799 is taken.
 
 ## License
 
