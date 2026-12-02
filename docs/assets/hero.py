@@ -48,6 +48,9 @@ TOKENS = {
     "warn": ("#B8402E", "#E3735F"),
     "warnsoft": ("#F6E4DF", "#2A1A17"),
     "good": ("#2D7A4C", "#62C08A"),
+    # Results bars: felt and brass mixed into surface2, as in public/styles.css
+    "barfelt": ("#98B4A7", "#1B362D"),
+    "barbrass": ("#C4A975", "#826A34"),
 }
 
 DISPLAY = "Bricolage Grotesque, Avenir Next, Segoe UI, sans-serif"
@@ -308,8 +311,8 @@ def build():
         grow = svg.anim("transform", [(0, "scaleX(0)"), (RESULTS + 0.1 + k * 0.08, "scaleX(0)"), (RESULTS + 0.55 + k * 0.08, "scaleX(1)"), (T, "scaleX(1)")], "scaleX(1)")
         svg.add(text(sx0 + 24, yy + 17, v, 14, "ink", 700, "end", DISPLAY))
         svg.add(f'<rect x="{sx0 + 38}" y="{yy}" width="{sw - 38}" height="24" rx="6" class="f-surface2"/>')
-        svg.add(f'<g class="a grow" style="{grow}"><rect x="{sx0 + 38}" y="{yy}" width="{bw}" height="24" rx="6" class="{"f-brass" if top_row else "f-felt"}"/>'
-                + text(sx0 + 46, yy + 16, names, 11, "onbrass" if top_row else "onfelt", 500) + '</g>')
+        svg.add(f'<g class="a grow" style="{grow}"><rect x="{sx0 + 38}" y="{yy}" width="{bw}" height="24" rx="6" class="{"f-barbrass" if top_row else "f-barfelt"}"/>'
+                + text(sx0 + 46, yy + 16, names, 11, "ink", 500) + '</g>')
     svg.add('</g>')
     py = hy0 + 4 * 31 + 8
     svg.add(f'<g {show(svg, [(PROMPT, CLEAR)], ramp=0.25)}>'
