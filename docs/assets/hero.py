@@ -55,7 +55,7 @@ TOKENS = {
 
 DISPLAY = "Bricolage Grotesque, Avenir Next, Segoe UI, sans-serif"
 BODY = "Instrument Sans, Helvetica Neue, Segoe UI, sans-serif"
-MONO = "IBM Plex Mono, Menlo, Consolas, monospace"
+MONO = "ui-monospace, SFMono-Regular, DejaVu Sans Mono, Menlo, Consolas, monospace"
 
 # The story, in seconds.
 LAND = {"Ana": 0.6, "Dev": 1.1, "Chloe": 1.6, "Jo": 2.2, "Ben": 2.7, "Eli": 3.2, "Fatima": 3.7}
@@ -364,7 +364,6 @@ def css(svg):
     return "\n".join([
         font_face("Bricolage Grotesque", "bricolage.woff2", "200 800"),
         font_face("Instrument Sans", "instrument-sans.woff2", "400 700"),
-        font_face("IBM Plex Mono", "plex-mono.woff2", "400"),
         f"svg {{ {light} }}",
         f"@media (prefers-color-scheme: dark) {{ svg {{ {dark} }} }}",
         *rules,
