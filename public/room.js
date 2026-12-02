@@ -1,4 +1,5 @@
 import { DECK, summarize, fmt } from '/logic.js';
+import { resetTime } from '/paused.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -94,7 +95,17 @@ function connect() {
     clearInterval(pingT);
     setConn('down', e.code === 1008 && e.reason === 'room full' ? 'Room is full' : 'Reconnecting');
     reconnectT = setTimeout(connect, Math.min(10000, 400 * 2 ** retry++));
+    if (retry === 4 || retry % 20 === 0) explain(sock);
   };
+}
+
+/** Still not connected: say so plainly when the site itself has run out for the day. */
+async function explain(sock) {
+  try {
+    const res = await fetch(`/r/${slug}`, { cache: 'no-store' });
+    if (ws !== sock || (res.status !== 429 && res.status < 500)) return;
+    setConn('down', `Paused: today's free allowance is used up. Back ${resetTime()}`);
+  } catch { /* offline: "Reconnecting" already says it */ }
 }
 
 /** Leave the room without reconnecting (the tab sat in the background). */
