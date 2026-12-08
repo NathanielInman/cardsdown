@@ -65,7 +65,7 @@ const ana2 = await client('aaaaaaaa-dup', 'ana (you)');
 s = await until(a, (s) => s.people.length === 4, 'second Ana joins');
 assert.ok(s.people.some((p) => p.name === 'ana 2'), `duplicate name numbered: ${s.people.map((p) => p.name)}`);
 ana2.ws.close();
-await until(a, (s) => s.people.length === 3, 'second Ana leaves');
+await until(a, (s) => s.people.length === 3, 'second Ana leaves (after the few seconds a closed seat is held)', 10000);
 
 send(o, { t: 'reveal' });
 s = await until(a, (s) => s.revealed, 'reveal');
@@ -97,7 +97,7 @@ send(e, { t: 'vote', v: '21' });
 send(a, { t: 'vote', v: '3' });
 await until(a, (s) => person(s, 'Eve')?.voted && person(s, 'Ana').voted, 'Eve and Ana vote');
 e.ws.close();
-await until(a, (s) => s.people.length === 3, 'Eve leaves');
+await until(a, (s) => s.people.length === 3, 'Eve leaves', 10000);
 // Ben hasn't voted; when he leaves (and doesn't come back within a few seconds), auto-reveal flips the table for the one player left.
 b.ws.close();
 s = await until(a, (s) => s.revealed && s.people.length === 2, 'auto-reveal after the last voter leaves', 10000);
@@ -191,6 +191,8 @@ c2.ws.close();
   await sleep(300);
   assert.equal(ann.state.revealed, false, 'the late joiner is waited for');
   lee.ws.close();
+  await sleep(500);
+  assert.ok(person(ann.state, 'Lee'), 'a closed seat stays at the table for a few seconds');
   const lee2 = await client('late-lee-01', 'Lee', false, opt);
   await until(ann, (s) => person(s, 'Lee'), 'Lee reconnects');
   await sleep(6000);

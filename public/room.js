@@ -10,6 +10,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const CUP = '<svg viewBox="0 0 24 24" role="img" aria-label="coffee"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 3.5c-.8 1 .8 2-.1 3M12 3.5c-.8 1 .8 2-.1 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const face = (v) => (v === 'cup' ? CUP : v == null ? '' : esc(v));
 const said = (v) => (v === 'cup' ? 'coffee' : v === '?' ? 'not sure' : v);
+const MOON = '<svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="currentColor"/></svg>';
 const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 const KEYS = ['0', '1', '2', '3', '5', '8', '?'];
 /** The tab leaves the room after this long in the background, and rejoins when you come back. */
@@ -301,7 +302,7 @@ function render() {
       el = document.createElement('div');
       el.className = 'seat';
       el.setAttribute('role', 'listitem');
-      el.innerHTML = '<div class="pc empty" aria-hidden="true"><div class="pc-in"><div class="face back"></div><div class="face front"></div></div></div><div class="who" aria-hidden="true"><span class="av"></span><span class="nm"></span></div>';
+      el.innerHTML = '<div class="pc empty" aria-hidden="true"><div class="pc-in"><div class="face back"></div><div class="face front"></div></div></div><div class="who" aria-hidden="true"><span class="av"></span><span class="nm"></span>' + MOON + '</div>';
       // With initials only, a tap shows the full name.
       el.addEventListener('click', () => { if (table.classList.contains('compact')) toast(el.title); });
       $('seats').appendChild(el);
@@ -313,6 +314,7 @@ function render() {
     el.style.top = `calc(50% + ${y}px)`;
     const isMe = p.id === s.you;
     el.classList.toggle('me', isMe);
+    el.classList.toggle('away', !!p.away);
     el.querySelector('.av').textContent = initials(p.name);
     el.querySelector('.nm').textContent = isMe ? `${p.name} (you)` : p.name;
     el.title = p.name;
@@ -380,8 +382,15 @@ function render() {
 }
 
 function seatState(p, out) {
-  if (state.revealed) return p.v ? said(p.v) + (out ? ', outlier' : '') : 'no vote';
-  return p.voted ? 'voted' : 'thinking';
+  const away = p.away ? ', may be away' : '';
+  if (state.revealed) return (p.v ? said(p.v) + (out ? ', outlier' : '') : 'no vote') + away;
+  return (p.voted ? 'voted' : 'thinking') + away;
+}
+
+/** "away 2m": how long since this seat's connection was last heard from. */
+function awayFor(p) {
+  const mins = Math.max(1, Math.floor((Date.now() + offset - p.away) / 60000));
+  return `away ${mins}m`;
 }
 
 function statusText(st, seated, watchers) {
@@ -395,7 +404,12 @@ function statusText(st, seated, watchers) {
   }
   if (!seated.length) return 'Nobody is seated yet';
   if (seated.length === 1 && !watchers.length) return 'Copy the invite to fill the table';
-  return `${seated.filter((p) => p.voted).length} of ${seated.length} voted`;
+  const count = `${seated.filter((p) => p.voted).length} of ${seated.length} voted`;
+  // Only the quiet seats still holding up the round are worth naming.
+  const away = seated.filter((p) => p.away && !p.voted).map((p) => p.name);
+  if (!away.length) return count;
+  if (away.length > 2) return `${count} · ${away.length} people may be away`;
+  return `${count} · ${away.join(' and ')} may be away`;
 }
 
 /** Screen readers hear the reveal, a revote and each new round, not every vote. */
@@ -428,7 +442,7 @@ function renderSide(players, watchers, st) {
     if (seated.length) {
       h += '<ul class="plist">';
       for (const p of seated) {
-        h += `<li><span class="nm">${esc(p.name)}${p.id === s.you ? ' (you)' : ''}</span><span class="chk ${p.voted ? 'y">voted' : 'n">thinking'}</span></li>`;
+        h += `<li><span class="nm">${esc(p.name)}${p.id === s.you ? ' (you)' : ''}</span><span class="chk ${p.voted ? 'y">voted' : p.away ? `w">${awayFor(p)}` : 'n">thinking'}</span></li>`;
       }
       h += '</ul><p class="note" style="margin-top:8px">Cards stay face down until someone reveals.</p>';
     } else {

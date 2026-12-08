@@ -57,8 +57,19 @@ const DAY = 24 * 60 * MINUTE;
 const IDLE_MS = 90 * DAY;
 /** A gap this long starts a new session: round numbers restart at 1. Overridable for tests. */
 const SESSION_GAP_MS = 6 * 60 * MINUTE;
-/** A socket that hasn't sent a message or a keep-alive ping for this long is treated as gone. */
-const STALE_MS = 70 * SECOND;
+/**
+ * A seat whose sockets have sent nothing, not even a keep-alive ping, for this long shows as
+ * "may be away". Background tabs can ping only about once a minute, so this sits well past that.
+ * Overridable for tests.
+ */
+const AWAY_MS = 90 * SECOND;
+/** A socket quiet for this long is treated as gone and its seat dropped. Overridable for tests. */
+const STALE_MS = 3 * MINUTE;
+/**
+ * While anyone is seated, an alarm wakes the room to mark quiet seats and drop dead ones, at most
+ * this often. Each alarm is a billed row write, so about one a minute per busy room.
+ */
+const CHECK_FLOOR_MS = 30 * SECOND;
 /**
  * A room writes at most this often. Reveals, new rounds and log changes skip the wait when
  * the last write is older than this, but never write faster: anyone in a room can repeat them,
@@ -74,8 +85,8 @@ const MAX_PER_NET = 40;
 /** When the room is full, a network holding more than this many sockets gives one up. */
 const CROWDED_NET = 10;
 /**
- * A player whose connection closes is still waited for this long by auto-reveal: a reconnecting
- * tab closes its old socket before the new one says hello, and the cards must not flip in that gap.
+ * A seat whose connection closes stays at the table this long: a reconnecting tab closes its old
+ * socket before the new one says hello, and the seat must not blink out or let the cards flip in that gap.
  */
 const REJOIN_GRACE_MS = 5 * SECOND;
 /** A socket that hasn't said hello by then is closed. */
@@ -148,10 +159,12 @@ export class Room extends DurableObject<Env> {
   private buckets = new WeakMap<WebSocket, { tokens: number; at: number }>();
   private seen = new WeakMap<WebSocket, number>();
   private closing = new WeakSet<WebSocket>();
-  /** Players whose connection just closed, by private id, and when auto-reveal stops waiting for them. */
-  private away = new Map<string, number>();
+  private lastAwayKey = '';
+  /** Seats whose connection just closed, by private id, kept at the table until `until`. */
+  private held = new Map<string, { seat: Seat; until: number }>();
   private gapMs: number;
   private staleMs: number;
+  private awayMs: number;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -159,6 +172,7 @@ export class Room extends DurableObject<Env> {
     const vars = env as unknown as Record<string, string | undefined>;
     this.gapMs = Number(vars.SESSION_GAP_MS) || SESSION_GAP_MS;
     this.staleMs = Number(vars.STALE_MS) || STALE_MS;
+    this.awayMs = Number(vars.AWAY_MS) || AWAY_MS;
     // Keep-alive pings are answered without waking a hibernating room.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
@@ -226,6 +240,7 @@ export class Room extends DurableObject<Env> {
     const changed = this.snapshot() !== before;
     await this.save(changed, now, urgent || s.log.length !== logBefore);
     if (changed || seatsChanged) this.broadcast();
+    await this.armCheck(now);
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
@@ -243,11 +258,24 @@ export class Room extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     const now = Date.now();
-    this.reap(now);
+    this.alarmAt = null; // it just fired
+    const before = this.snapshot();
+    const seatGone = this.reap(now);
     const occupied = this.live().some((w) => this.conn(w)?.seat);
-    if (occupied || now - this.s.lastActive < IDLE_MS) {
-      // In use: look again later, never in the past (that would fire in a loop).
-      const at = Math.max(this.s.lastActive + IDLE_MS, now + DAY);
+    if (occupied) {
+      // Someone is seated: drop dead seats, show quiet ones, and look again soon.
+      this.maybeAutoReveal(now);
+      this.refreshPending(now);
+      const changed = this.snapshot() !== before;
+      await this.save(changed, now, changed);
+      const awayKey = this.awayKey(now);
+      if (changed || seatGone || awayKey !== this.lastAwayKey || awayKey) this.broadcast();
+      await this.armCheck(now);
+      return;
+    }
+    if (now - this.s.lastActive < IDLE_MS) {
+      if (seatGone) this.broadcast();
+      const at = this.s.lastActive + IDLE_MS;
       await this.ctx.storage.setAlarm(at);
       this.alarmAt = at;
       return;
@@ -350,7 +378,7 @@ export class Room extends DurableObject<Env> {
 
   /**
    * Someone left: their seat goes, and the cards flip if everyone still seated has voted.
-   * A player whose own connection closed is waited for a little longer, in case they are reconnecting.
+   * A seat whose own connection closed is held for a few seconds, in case they are reconnecting.
    */
   private async left(ws: WebSocket) {
     const ours = this.closing.has(ws);
@@ -359,9 +387,9 @@ export class Room extends DurableObject<Env> {
     if (!seat) return;
     const now = Date.now();
     const before = this.snapshot();
-    if (!ours && !seat.observer && !this.seats(ws).some((p) => p.cid === seat.cid)) {
-      this.away.set(seat.cid, now + REJOIN_GRACE_MS);
-      setTimeout(() => void this.awayOver(), REJOIN_GRACE_MS + 50);
+    if (!ours && !this.seats(ws).some((p) => p.cid === seat.cid)) {
+      this.held.set(seat.cid, { seat, until: now + REJOIN_GRACE_MS });
+      setTimeout(() => void this.heldOver(), REJOIN_GRACE_MS + 50);
     }
     this.maybeAutoReveal(now, ws);
     this.refreshPending(now, ws);
@@ -376,28 +404,57 @@ export class Room extends DurableObject<Env> {
     this.s.revealedAt = now;
   }
 
-  /** A player who dropped hasn't come back: flip the cards if they were all auto-reveal waited for. */
-  private async awayOver() {
+  /** A held seat's owner didn't come back: their seat goes now. */
+  private async heldOver() {
     const now = Date.now();
+    for (const [cid, h] of this.held) if (h.until <= now) this.held.delete(cid);
     const before = this.snapshot();
     this.maybeAutoReveal(now);
+    this.refreshPending(now);
     const changed = this.snapshot() !== before;
     await this.save(changed, now, changed);
-    if (changed) this.broadcast();
+    this.broadcast();
+  }
+
+  /** With auto-reveal on, flip the cards once every seated player has voted. */
+  private maybeAutoReveal(now: number, exclude?: WebSocket) {
+    if (!this.s.autoReveal || this.s.revealed) return;
+    const players = this.seats(exclude).filter((p) => !p.observer);
+    if (players.length && players.every((p) => this.s.votes[p.cid])) this.reveal(now);
+  }
+
+  /** When each seat's sockets were last heard from, by private id. Held seats aren't listed. */
+  private heard(exclude?: WebSocket): Map<string, number> {
+    const by = new Map<string, number>();
+    for (const w of this.live(exclude)) {
+      const cid = this.conn(w)?.seat?.cid;
+      if (cid) by.set(cid, Math.max(by.get(cid) ?? 0, this.lastSeen(w)));
+    }
+    return by;
+  }
+
+  /** Seats quiet long enough to show as "may be away", as a comparable key ('' when none). */
+  private awayKey(now: number): string {
+    return [...this.heard()].filter(([, at]) => now - at > this.awayMs).map(([cid]) => cid).sort().join(',');
   }
 
   /**
-   * With auto-reveal on, flip the cards once every seated player has voted, counting
-   * players whose connection closed in the last few seconds as still seated.
+   * While anyone is seated, make sure an alarm comes by the time a seat would turn quiet or be
+   * dropped (pings don't wake the room, so nothing else notices). Never moves an alarm later.
    */
-  private maybeAutoReveal(now: number, exclude?: WebSocket) {
-    const seats = this.seats(exclude);
-    for (const [cid, until] of this.away) {
-      if (until <= now || seats.some((p) => p.cid === cid)) this.away.delete(cid);
+  private async armCheck(now: number) {
+    let next = Infinity;
+    for (const w of this.live()) {
+      if (!this.conn(w)?.seat) continue;
+      const last = this.lastSeen(w);
+      next = Math.min(next, now - last < this.awayMs ? last + this.awayMs : last + this.staleMs);
     }
-    if (!this.s.autoReveal || this.s.revealed) return;
-    const due = [...seats.filter((p) => !p.observer).map((p) => p.cid), ...this.away.keys()];
-    if (due.length && due.every((cid) => this.s.votes[cid])) this.reveal(now);
+    if (next === Infinity) return;
+    const at = Math.max(next + 50, now + Math.min(CHECK_FLOOR_MS, this.awayMs / 2));
+    if (this.alarmAt === undefined) this.alarmAt = await this.ctx.storage.getAlarm();
+    if (this.alarmAt !== null && this.alarmAt > now && this.alarmAt <= at) return;
+    await this.ctx.storage.setAlarm(at);
+    this.alarmAt = at;
   }
 
   /** The log entry for the cards on the table right now, or null if the table is empty. */
@@ -578,7 +635,8 @@ export class Room extends DurableObject<Env> {
     await this.ctx.storage.put('s', this.s);
     this.savedActive = this.s.lastActive;
     if (this.alarmAt === undefined) this.alarmAt = await this.ctx.storage.getAlarm();
-    if (this.alarmAt === null || this.alarmAt < now + IDLE_MS - DAY) {
+    // The idle alarm only goes in when no alarm is set; a busy room's check alarm re-arms itself.
+    if (this.alarmAt === null) {
       const at = now + IDLE_MS;
       await this.ctx.storage.setAlarm(at);
       this.alarmAt = at;
@@ -590,12 +648,17 @@ export class Room extends DurableObject<Env> {
     return this.ctx.getWebSockets().filter((w) => w !== exclude && !this.closing.has(w) && w.readyState === WebSocket.OPEN);
   }
 
-  /** Unique seats from live sockets, sorted by name so the table order is stable. */
+  /** Unique seats from live sockets plus held ones, sorted by name so the table order is stable. */
   private seats(exclude?: WebSocket): Seat[] {
     const by = new Map<string, Seat>();
     for (const w of this.live(exclude)) {
       const seat = this.conn(w)?.seat;
       if (seat) by.set(seat.cid, seat);
+    }
+    const now = Date.now();
+    for (const [cid, h] of this.held) {
+      if (by.has(cid)) this.held.delete(cid); // back already
+      else if (h.until > now) by.set(cid, h.seat);
     }
     return [...by.values()].sort((a, b) => a.name.localeCompare(b.name) || a.pid.localeCompare(b.pid));
   }
@@ -605,6 +668,8 @@ export class Room extends DurableObject<Env> {
     const s = this.s;
     const seats = this.seats(exclude);
     const now = Date.now();
+    const heard = this.heard(exclude);
+    this.lastAwayKey = this.awayKey(now);
     for (const w of this.live(exclude)) {
       const me = this.conn(w)?.seat;
       if (!me) continue; // only people who joined see the room
@@ -625,6 +690,8 @@ export class Room extends DurableObject<Env> {
           name: p.name,
           observer: p.observer,
           voted: !!s.votes[p.cid],
+          // Server time this seat was last heard from, once that's long enough ago to look away.
+          away: p.cid !== me.cid && now - (heard.get(p.cid) ?? now) > this.awayMs ? heard.get(p.cid) : null,
           v: s.revealed || p.cid === me.cid ? (s.votes[p.cid] ?? null) : null,
         })),
         log: s.log.slice(-60),

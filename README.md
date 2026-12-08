@@ -51,7 +51,7 @@ Go to [cardsdown.com](https://cardsdown.com), name a room (`platform`, `mobile-s
 | In the room | |
 |---|---|
 | **Vote** | Click a card, or press <kbd>0</kbd> <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>5</kbd> <kbd>8</kbd> <kbd>?</kbd>. Click it again to take it back. |
-| **Reveal** | The button on the table or <kbd>R</kbd>. Anyone can reveal. Turn on **Auto-reveal** to flip as soon as everyone seated has voted. Someone whose connection drops is waited for a few more seconds in case they're reconnecting. |
+| **Reveal** | The button on the table or <kbd>R</kbd>. Anyone can reveal. Turn on **Auto-reveal** to flip as soon as everyone seated has voted. A seat whose connection drops stays at the table for a few seconds in case it's reconnecting. |
 | **Next round** | <kbd>N</kbd> logs the round and clears the table. The log records the most common card (a tie goes to the larger one), or, when no card repeats, the card nearest the median. **Vote again** appears after a reveal and clears the table without logging. |
 | **Label** | Optional. Type a ticket key or a few words on the table and it travels with the round into the log. |
 | **Watch** | **Just watch** beside your cards sits you out without blocking auto-reveal, and **Take a seat** brings you back. Watching is set per room. |
@@ -76,7 +76,7 @@ browser ──WebSocket──▶ Worker (cardsdown.com) ──▶ Room Durable O
 - [`src/room.ts`](src/room.ts) is the `Room` Durable Object. It sends each socket its own view, so other people's cards never leave the server before the reveal. Each browser has a private id that only the server sees; everyone else sees a separate seat id, so nobody can take over another person's seat. The round log records exactly the cards on the table. Sockets use the hibernation API, so a quiet room costs nothing between meetings.
 - Limits keep one person from spoiling a room:
   - 100 connections per room and 40 per network (an IPv4 address, or an IPv6 /64). When the room is full, the network holding the most connections gives up a watcher or someone who hasn't voted.
-  - A connection that doesn't join within 10 seconds is closed, and a seat whose connection goes quiet for 70 seconds (a sleeping laptop) is dropped.
+  - A connection that doesn't join within 10 seconds is closed. A seat whose connection goes quiet (a sleeping laptop) fades and shows as "may be away" after 90 seconds, and is dropped after 3 minutes; auto-reveal waits for it until then. Keep-alive pings don't wake the room, so while anyone is seated an alarm checks at most every 30 seconds (each alarm is one row write). A seat whose connection closes is held for 5 seconds so a reconnecting tab doesn't blink out.
   - About 10 messages a second per connection; floods, binary frames and oversized messages close it.
   - Names need a visible letter, digit or symbol. Names and labels lose invisible, blank-looking and text-reversing characters.
   - A room writes to storage at most once every two seconds, however fast people click.
@@ -108,7 +108,7 @@ npm run smoke    # end-to-end against the running `npm run dev` (start that firs
 The smoke test covers voting, hidden votes, the reveal, the round log, auto-reveal, observers, names, undo, identity, origin and crawler checks, and flood limits. The session reset and dead-connection cleanup take hours and minutes in production, so they have their own test against a server with those timeouts cut to seconds:
 
 ```sh
-npm run dev:timeouts   # wrangler dev with a 3 second session gap and 4 second quiet-connection limit
+npm run dev:timeouts   # wrangler dev with a 3 second session gap, 2 second away mark and 4 second quiet-connection limit
 npm run timeouts       # in another terminal
 ```
 

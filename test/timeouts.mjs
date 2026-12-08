@@ -1,11 +1,12 @@
 // The 6 hour session reset and dead-connection cleanup, with the timeouts
 // shortened so they run in seconds. Start the server with:
-//   npx wrangler dev --var SESSION_GAP_MS:3000 --var STALE_MS:4000
+//   npm run dev:timeouts   (SESSION_GAP_MS 3000, AWAY_MS 2000, STALE_MS 4000)
 // then: npm run timeouts
 import assert from 'node:assert/strict';
 import { client, until, send, person, sleep } from './helpers.mjs';
 
 const GAP = 3000;
+const AWAY = 2000;
 const STALE = 4000;
 const fresh = (tag) => `gap-${tag}-${Date.now().toString(36)}`;
 
@@ -72,6 +73,23 @@ const fresh = (tag) => `gap-${tag}-${Date.now().toString(36)}`;
   send(ann, { t: 'vote', v: '8' });
   const s = await until(ann, (s) => !person(s, 'Zed') && s.revealed, 'quiet seat dropped and auto-reveal no longer waits for it');
   assert.equal(s.people.length, 1);
+  ann.ws.close();
+  zed.ws.close();
+}
+
+// 4. A quiet seat shows as "may be away", then is dropped, with nobody sending anything:
+//    the room's own alarm notices, since keep-alive pings don't wake it.
+{
+  const roomName = fresh('away');
+  const ann = await client('awayann-01', 'Ann', false, { roomName, ping: 500 });
+  const zed = await client('awayzed-01', 'Zed', false, { roomName }); // never pings
+  let s = await until(ann, (s) => s.people.length === 2, 'two seated');
+  assert.equal(person(s, 'Zed').away, null, 'not away yet');
+  s = await until(ann, (s) => person(s, 'Zed')?.away, 'Zed shows as away', AWAY + 4000);
+  assert.equal(person(s, 'Ann').away, null, 'a pinging seat is not away');
+  assert.ok(s.now - person(s, 'Zed').away >= AWAY, 'away carries when Zed was last heard from');
+  await until(ann, (s) => !person(s, 'Zed'), 'Zed dropped without anyone sending a message', STALE + 4000);
+  assert.equal(person(zed.state, 'Zed').away, null, 'your own seat never shows as away to you');
   ann.ws.close();
   zed.ws.close();
 }

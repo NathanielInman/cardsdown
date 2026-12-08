@@ -141,6 +141,13 @@ body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hid
 .av { width: clamp(18px, 3.4cqh, 26px); height: clamp(18px, 3.4cqh, 26px); border-radius: 50%; display: grid; place-items: center; font-size: .8em; font-weight: 600; background: var(--surface-2); color: var(--ink); flex: none }
 .seat.me .av, .you .av { background: var(--brass); color: var(--on-brass) }
 .seat.me .who { border-color: var(--brass) }
+/* A seat whose connection has gone quiet: faded, no thinking dots, a moon by the name. */
+.who .moon { display: none; width: 11px; height: 11px; flex: none; color: var(--amber-ink) }
+.seat.away { opacity: .45; transition: opacity .4s }
+.seat.away .who { font-style: italic }
+.seat.away .who .moon { display: block }
+.seat.away .pc.empty::before { border-style: dotted }
+.seat.away .pc.empty.thinking::after { content: none }
 .table.compact .who { padding: 2px }
 .table.compact .seat { cursor: pointer }
 .seat.overflow { min-width: 34px; height: 34px; padding: 0 10px; border-radius: 999px; display: grid; place-items: center; background: var(--surface); border: 1px dashed var(--muted); color: var(--ink); font-weight: 600; font-size: .85rem; cursor: pointer }
@@ -172,6 +179,7 @@ body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hid
 .chk { font-family: var(--f-mono); font-size: .75rem; flex: none }
 .chk.y { color: var(--good) }
 .chk.n { color: var(--muted) }
+.chk.w { color: var(--amber-ink) }
 .note { color: var(--muted); font-size: .82rem }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
 .stat { background: var(--surface); padding: 10px 12px }
