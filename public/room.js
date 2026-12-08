@@ -381,7 +381,7 @@ function render() {
 
 function seatState(p, out) {
   if (state.revealed) return p.v ? said(p.v) + (out ? ', outlier' : '') : 'no vote';
-  return p.voted ? 'voted' : 'thinking';
+  return p.voted ? 'voted' : p.late ? 'joined late' : 'thinking';
 }
 
 function statusText(st, seated, watchers) {
@@ -395,7 +395,10 @@ function statusText(st, seated, watchers) {
   }
   if (!seated.length) return 'Nobody is seated yet';
   if (seated.length === 1 && !watchers.length) return 'Copy the invite to fill the table';
-  return `${seated.filter((p) => p.voted).length} of ${seated.length} voted`;
+  // Someone who sat down after the first card isn't waited for, so they aren't counted until they play.
+  const due = seated.filter((p) => !p.late);
+  const late = seated.length - due.length;
+  return `${due.filter((p) => p.voted).length} of ${due.length} voted${late ? `, ${late} joined late` : ''}`;
 }
 
 /** Screen readers hear the reveal, a revote and each new round, not every vote. */
@@ -428,7 +431,7 @@ function renderSide(players, watchers, st) {
     if (seated.length) {
       h += '<ul class="plist">';
       for (const p of seated) {
-        h += `<li><span class="nm">${esc(p.name)}${p.id === s.you ? ' (you)' : ''}</span><span class="chk ${p.voted ? 'y">voted' : 'n">thinking'}</span></li>`;
+        h += `<li><span class="nm">${esc(p.name)}${p.id === s.you ? ' (you)' : ''}</span><span class="chk ${p.voted ? 'y">voted' : `n">${seatState(p, false)}`}</span></li>`;
       }
       h += '</ul><p class="note" style="margin-top:8px">Cards stay face down until someone reveals.</p>';
     } else {

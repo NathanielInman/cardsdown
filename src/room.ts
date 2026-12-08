@@ -38,6 +38,11 @@ interface RoomState {
   label: string;
   autoReveal: boolean;
   votes: Record<string, string>;
+  /**
+   * Who was seated when the round's first card went down, or null until then.
+   * Auto-reveal waits only for them, so someone arriving mid-estimate doesn't hold up the table.
+   */
+  roster: string[] | null;
   log: LogEntry[];
   lastActive: number;
   /** Public seat ids by private id, so a reconnect keeps the same seat. */
@@ -93,6 +98,7 @@ function fresh(now: number): RoomState {
     label: '',
     autoReveal: false,
     votes: {},
+    roster: null,
     log: [],
     lastActive: now,
     pids: {},
@@ -213,6 +219,7 @@ export class Room extends DurableObject<Env> {
     seatsChanged ||= result.seats;
     urgent ||= result.urgent;
 
+    this.trackRoster();
     this.maybeAutoReveal(now);
     this.refreshPending(now);
     this.dropStrayVotes();
@@ -360,11 +367,32 @@ export class Room extends DurableObject<Env> {
     this.s.revealedAt = now;
   }
 
-  /** With auto-reveal on, flip the cards once every seated player has voted. */
+  /** Note who is at the table when the first card of a round goes down; forget it once no card is down. */
+  private trackRoster() {
+    const s = this.s;
+    if (s.revealed || !Object.keys(s.votes).length) s.roster = null;
+    else s.roster ??= this.seats().map((p) => p.cid);
+  }
+
+  /**
+   * Seated players who sat down after the round's first card and haven't played one.
+   * Nobody counts as late once everyone who was there for the first card has gone.
+   */
+  private late(seats: Seat[]): Set<string> {
+    const { roster, revealed, votes } = this.s;
+    if (!roster || revealed) return new Set();
+    const players = seats.filter((p) => !p.observer);
+    if (!players.some((p) => roster.includes(p.cid))) return new Set();
+    return new Set(players.filter((p) => !votes[p.cid] && !roster.includes(p.cid)).map((p) => p.cid));
+  }
+
+  /** With auto-reveal on, flip the cards once every seated player has voted, apart from late arrivals. */
   private maybeAutoReveal(now: number, exclude?: WebSocket) {
     if (!this.s.autoReveal || this.s.revealed) return;
-    const players = this.seats(exclude).filter((p) => !p.observer);
-    if (players.length && players.every((p) => this.s.votes[p.cid])) this.reveal(now);
+    const seats = this.seats(exclude);
+    const late = this.late(seats);
+    const due = seats.filter((p) => !p.observer && !late.has(p.cid));
+    if (due.length && due.every((p) => this.s.votes[p.cid])) this.reveal(now);
   }
 
   /** The log entry for the cards on the table right now, or null if the table is empty. */
@@ -571,6 +599,7 @@ export class Room extends DurableObject<Env> {
   private broadcast(exclude?: WebSocket) {
     const s = this.s;
     const seats = this.seats(exclude);
+    const late = this.late(seats);
     const now = Date.now();
     for (const w of this.live(exclude)) {
       const me = this.conn(w)?.seat;
@@ -592,6 +621,7 @@ export class Room extends DurableObject<Env> {
           name: p.name,
           observer: p.observer,
           voted: !!s.votes[p.cid],
+          late: late.has(p.cid),
           v: s.revealed || p.cid === me.cid ? (s.votes[p.cid] ?? null) : null,
         })),
         log: s.log.slice(-60),

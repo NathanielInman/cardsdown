@@ -173,4 +173,53 @@ assert.notEqual(s.label, 'spam 199', 'flood did not land in full');
 a2.ws.close();
 o.ws.close();
 c2.ws.close();
+
+// Someone who sits down after the first card doesn't hold up auto-reveal, but their card counts if they play it.
+{
+  const opt = { roomName: `${room}-late` };
+  const ann = await client('late-ann-01', 'Ann', false, opt);
+  const bo = await client('late-bo-001', 'Bo', false, opt);
+  await until(ann, (s) => s.people.length === 2, 'Ann and Bo seated');
+  send(ann, { t: 'auto', on: true });
+  send(ann, { t: 'vote', v: '5' });
+  await until(ann, (s) => s.autoReveal && person(s, 'Ann').voted, 'Ann plays first');
+  const lee = await client('late-lee-01', 'Lee', false, opt);
+  s = await until(ann, (s) => person(s, 'Lee')?.late, 'Lee joins late');
+  assert.equal(person(s, 'Bo').late, false, 'players from the start are not late');
+  send(bo, { t: 'vote', v: '5' });
+  s = await until(ann, (s) => s.revealed, 'auto-reveal without the late joiner');
+  assert.equal(person(s, 'Lee').late, false, 'nobody is late once the cards are up');
+
+  send(ann, { t: 'next' });
+  await until(ann, (s) => s.round === 2 && !s.revealed, 'round 2');
+  send(ann, { t: 'vote', v: '3' });
+  await until(ann, (s) => person(s, 'Ann').voted, 'Ann plays first again');
+  assert.equal(person(ann.state, 'Lee').late, false, 'seated before the first card: not late');
+  const mo = await client('late-mo-001', 'Mo', false, opt);
+  await until(ann, (s) => person(s, 'Mo')?.late, 'Mo joins late');
+  send(mo, { t: 'vote', v: '8' });
+  s = await until(ann, (s) => person(s, 'Mo').voted && !person(s, 'Mo').late, 'a late card counts');
+  send(bo, { t: 'vote', v: '3' });
+  await until(ann, (s) => person(s, 'Bo').voted, 'Bo plays');
+  assert.equal(ann.state.revealed, false, 'still waiting for Lee, who was there from the first card');
+  send(lee, { t: 'vote', v: '3' });
+  s = await until(ann, (s) => s.revealed, 'auto-reveal with everyone in');
+  assert.equal(person(s, 'Mo').v, '8', 'the late card is on the table');
+
+  // Everyone from the first card leaves: the late joiner is waited for after all.
+  send(ann, { t: 'next' });
+  await until(ann, (s) => s.round === 3, 'round 3');
+  send(ann, { t: 'vote', v: '2' });
+  await until(ann, (s) => person(s, 'Ann').voted, 'Ann plays first in round 3');
+  const kit = await client('late-kit-01', 'Kit', false, opt);
+  await until(ann, (s) => person(s, 'Kit')?.late, 'Kit joins late');
+  for (const c of [ann, bo, mo, lee]) c.ws.close();
+  await until(kit, (s) => s.people.length === 1, 'only Kit left');
+  await sleep(300);
+  assert.equal(kit.state.revealed, false, 'Kit is waited for once nobody else is left');
+  assert.equal(person(kit.state, 'Kit').late, false, 'not late with nobody from the first card left');
+  send(kit, { t: 'vote', v: '2' });
+  await until(kit, (s) => s.revealed, 'auto-reveal once Kit plays');
+  kit.ws.close();
+}
 console.log(`smoke ok: ${base} room ${room}`);
