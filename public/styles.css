@@ -102,8 +102,17 @@ body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hid
 .connmsg { font-size: .8rem; color: var(--amber-ink) }
 .bar .spacer { flex: 1 1 0; min-width: 0 }
 .timer { font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-size: .88rem; color: var(--muted); display: flex; align-items: center; gap: 6px }
-.youbtn { display: inline-flex; align-items: center; gap: 8px }
-.youbtn .av { width: 22px; height: 22px; font-size: .7rem }
+/* Your name chip: click it to rename in place. */
+.you { display: inline-flex; align-items: center; gap: 8px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); cursor: pointer; min-width: 0 }
+.you:hover { border-color: var(--muted) }
+.you .av { width: 24px; height: 24px; font-size: .7rem }
+.you .youname { appearance: none; border: 0; background: none; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: .85rem; min-width: 0 }
+.you .youname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch }
+.you .pen { box-sizing: content-box; padding: 5px; border-radius: 50%; color: var(--muted) }
+.you:hover .pen, .you .youname:focus-visible .pen { background: var(--surface-2); color: var(--ink) }
+.you.editing { border-color: var(--brass); cursor: auto }
+.you input { width: 15ch; border: 0; border-radius: 999px; background: var(--bg); padding: 2px 10px; font-size: .85rem; font-weight: 500 }
+.you input:focus { outline: none }
 
 .app { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px }
 .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: radial-gradient(120% 80% at 50% 40%, color-mix(in srgb, var(--felt) 7%, var(--bg)), var(--bg)) }
@@ -130,7 +139,7 @@ body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hid
 .who { display: flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px 2px 2px; font-size: clamp(.68rem, 1.6cqh, .86rem); font-weight: 500; white-space: nowrap; max-width: var(--tagw, 150px); box-shadow: 0 2px 6px -2px rgba(0,0,0,.2) }
 .who .nm { overflow: hidden; text-overflow: ellipsis }
 .av { width: clamp(18px, 3.4cqh, 26px); height: clamp(18px, 3.4cqh, 26px); border-radius: 50%; display: grid; place-items: center; font-size: .8em; font-weight: 600; background: var(--surface-2); color: var(--ink); flex: none }
-.seat.me .av, .youbtn .av { background: var(--brass); color: var(--on-brass) }
+.seat.me .av, .you .av { background: var(--brass); color: var(--on-brass) }
 .seat.me .who { border-color: var(--brass) }
 .table.compact .who { padding: 2px }
 .table.compact .seat { cursor: pointer }
@@ -148,6 +157,8 @@ body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hid
 .hc[aria-pressed="true"]:hover { transform: translateY(-12px) }
 .hc[aria-disabled="true"] { cursor: default; opacity: .45 }
 .hc[aria-pressed="true"][aria-disabled="true"] { opacity: 1 }
+.hand .watchbtn { align-self: center; display: inline-flex; align-items: center; gap: 7px; margin-left: clamp(4px, .8vw, 12px); color: var(--muted) }
+.hand .watchbtn:hover { color: var(--ink) }
 .watching { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px; color: var(--muted); font-size: .92rem; flex-wrap: wrap }
 
 .side { border-left: 1px solid var(--line); background: var(--surface); padding: 16px 18px max(16px, env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow-y: auto }
@@ -187,7 +198,8 @@ body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hid
 .note.activity { font-size: .8rem }
 .linkish { appearance: none; border: 0; background: none; padding: 0; color: var(--accent-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer }
 .stat .v .none { font-size: 1rem; font-weight: 600; color: var(--muted) }
-.field .err { color: var(--warn); font-size: .82rem; min-height: 1.2em }
+.field .hint { color: var(--muted); font-size: .82rem; font-weight: 400 }
+.field .hint.bad { color: var(--warn) }
 .side h3[tabindex] { outline-offset: 4px }
 .keys { margin-top: auto; font-size: .78rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 12px; padding-top: 8px }
 
@@ -196,8 +208,7 @@ dialog::backdrop { background: color-mix(in srgb, var(--felt-2) 55%, transparent
 dialog form { display: flex; flex-direction: column; gap: 16px }
 dialog h2 { font-size: 1.5rem }
 dialog .row { display: flex; justify-content: flex-end; gap: 10px }
-dialog .checkline { display: flex; gap: 10px; align-items: flex-start; font-size: .9rem; color: var(--muted); cursor: pointer }
-dialog .checkline input { margin-top: 4px; accent-color: var(--felt) }
+dialog .row.two .btn { flex: 1; padding-block: 9px }
 
 @media (max-width: 1100px) { .app { grid-template-columns: minmax(0, 1fr) 290px } }
 @media (min-width: 761px) { .bar { flex-wrap: nowrap } }
@@ -226,6 +237,7 @@ dialog .checkline input { margin-top: 4px; accent-color: var(--felt) }
   .table { flex: 1; height: max(240px, calc(100dvh - 62px)); min-height: 0 }
   .hand { flex: none; display: grid; grid-template-columns: repeat(3, auto); align-content: center; gap: 6px; padding: 10px 14px }
   .hc { width: 38px; font-size: 1rem }
+  .hand .watchbtn { grid-column: 1 / -1; justify-self: center; margin: 4px 0 0 }
   .watching { flex: none; flex-direction: column; max-width: 150px }
   .side { border-left: 0; border-top: 1px solid var(--line); overflow: visible }
 }

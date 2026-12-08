@@ -42,7 +42,11 @@
       <button type="button" role="radio" data-t="dark" aria-checked="false">Dark</button>
     </div>
     <button type="button" class="btn" id="invite">Copy invite</button>
-    <button type="button" class="btn youbtn" id="you"><span class="av" id="youav"></span><span id="youname">Join</span></button>
+    <div class="you" id="you" hidden>
+      <span class="av" id="youav" aria-hidden="true"></span>
+      <button type="button" class="youname" id="youname" title="Change your name"><span id="youtxt"></span><svg class="pen" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+      <input type="text" id="youedit" maxlength="24" autocomplete="nickname" aria-label="Your name" hidden>
+    </div>
   </header>
 
   <div class="app">
@@ -60,7 +64,7 @@
           </div>
         </div>
       </div>
-      <div class="hand" id="hand" role="group" aria-label="Your cards"></div>
+      <div class="hand" id="hand" role="group" aria-label="Your cards"><button type="button" class="btn watchbtn" id="watch" title="Sit out without blocking auto-reveal"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Just watch</button></div>
       <div class="watching" id="watching" hidden><span>You're watching this round.</span><button type="button" class="btn" id="sit">Take a seat</button></div>
     </main>
     <aside class="side" id="side" aria-label="Votes and results"></aside>
@@ -75,12 +79,11 @@
         <h2 id="jointitle">Take a seat</h2>
       </div>
       <label class="field">Your name
-        <input type="text" id="joinname" maxlength="24" autocomplete="nickname" required placeholder="What should the team call you?" aria-describedby="joinerr">
-        <span class="err" id="joinerr" role="alert"></span>
+        <input type="text" id="joinname" maxlength="24" autocomplete="nickname" aria-describedby="joinhint">
+        <span class="hint" id="joinhint" aria-live="polite"></span>
       </label>
-      <label class="checkline"><input type="checkbox" id="joinobs"><span>Just watching. I won't vote this session.</span></label>
-      <div class="row">
-        <button type="button" class="btn" id="joincancel" hidden>Cancel</button>
+      <div class="row two">
+        <button type="button" class="btn" id="joinwatch">Just watch</button>
         <button type="submit" class="btn primary">Join table</button>
       </div>
     </form>

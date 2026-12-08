@@ -179,7 +179,7 @@ for (const v of DECK) {
   const ix = v === 'cup' ? '' : v;
   b.innerHTML = `<span class="ix tl" aria-hidden="true">${esc(ix)}</span>${face(v)}<span class="ix br" aria-hidden="true">${esc(ix)}</span>`;
   b.addEventListener('click', () => vote(v));
-  handEl.appendChild(b);
+  handEl.insertBefore(b, $('watch'));
 }
 
 function myself() {
@@ -266,6 +266,10 @@ const seatEls = new Map();
 let overflowEl = null;
 
 function render() {
+  // Your hand or the way back to it, even before the room's state arrives.
+  if (me.observer && handEl.contains(document.activeElement)) $('sit').focus();
+  handEl.hidden = me.observer;
+  $('watching').hidden = !me.observer;
   if (!state) return;
   const s = state;
   // Watchers sit out, unless they played a card before switching and the cards are up.
@@ -366,13 +370,10 @@ function render() {
   }
 
   // Hand: cards stay focusable after the reveal so keyboard focus isn't thrown away.
-  for (const b of handEl.children) {
+  for (const b of handEl.querySelectorAll('.hc')) {
     b.setAttribute('aria-pressed', String(b.dataset.v === myVote));
     b.setAttribute('aria-disabled', String(s.revealed));
   }
-  if (me.observer && handEl.contains(document.activeElement)) $('sit').focus();
-  handEl.hidden = me.observer;
-  $('watching').hidden = !me.observer;
 
   $('auto').checked = s.autoReveal;
   renderSide(players, watchers, st);
@@ -631,19 +632,12 @@ setInterval(() => {
 
 /* ---------- Joining ---------- */
 
+/** Your name chip in the bar. It stays hidden until you have joined. */
 function updateYou() {
-  $('youname').textContent = me.name || 'Join';
-  $('youav').textContent = me.name ? initials(me.name) : '+';
-  $('you').title = me.name ? 'Change your name or watch instead of voting' : 'Join the table';
-}
-
-function openJoin(first) {
-  $('joinname').value = me.name;
-  $('joinobs').checked = me.observer;
-  $('joincancel').hidden = first;
-  $('joinerr').textContent = '';
-  $('join').showModal();
-  $('joinname').focus();
+  $('you').hidden = !me.name;
+  $('youav').textContent = initials(me.name);
+  $('youtxt').textContent = me.name;
+  $('youname').setAttribute('aria-label', `${me.name}. Change your name`);
 }
 
 /** Same rule as the server: a name needs at least one visible letter, digit or symbol. */
@@ -652,37 +646,107 @@ function cleanName(v) {
   return /[\p{L}\p{N}\p{S}]/u.test(name) ? name : '';
 }
 
-$('joinform').addEventListener('submit', (e) => {
-  const name = cleanName($('joinname').value);
-  if (!name) {
-    e.preventDefault();
-    $('joinerr').textContent = 'Use at least one letter or number.';
-    $('joinname').focus();
-    return;
-  }
-  me.name = name;
-  me.observer = $('joinobs').checked;
-  store.set('cd-name', me.name);
-  store.set(OBS_KEY, me.observer ? '1' : '0');
-  updateYou();
-  if (!ws || ws.readyState > 1) connect();
-  else hello();
-  render();
-});
-$('join').addEventListener('cancel', (e) => { if (!me.name) e.preventDefault(); });
-$('join').addEventListener('close', () => $('you').focus());
-$('joincancel').addEventListener('click', () => $('join').close());
-$('you').addEventListener('click', () => openJoin(false));
-$('sit').addEventListener('click', () => {
-  me.observer = false;
-  store.set(OBS_KEY, '0');
+/** Takes effect at once on the server, so every tab and seat follows. */
+function setObserver(observer) {
+  me.observer = observer;
+  store.set(OBS_KEY, observer ? '1' : '0');
   hello();
   render();
+}
+
+/* Rename in place: click the chip, Enter or clicking away saves, Escape cancels. */
+const youEl = $('you');
+const editEl = $('youedit');
+
+function startEdit() {
+  if (youEl.classList.contains('editing')) return;
+  youEl.classList.add('editing');
+  $('youname').hidden = true;
+  editEl.hidden = false;
+  editEl.value = me.name;
+  editEl.focus();
+  editEl.select();
+}
+
+function endEdit(save) {
+  if (!youEl.classList.contains('editing')) return;
+  youEl.classList.remove('editing');
+  const hadFocus = document.activeElement === editEl;
+  const name = cleanName(editEl.value);
+  editEl.hidden = true;
+  $('youname').hidden = false;
+  if (hadFocus) $('youname').focus();
+  // A blank or symbol-free name keeps the old one.
+  if (!save || !name || name === me.name) return;
+  me.name = name;
+  store.set('cd-name', name);
+  updateYou();
+  hello();
+}
+
+youEl.addEventListener('click', (e) => { if (e.target !== editEl) startEdit(); });
+editEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); endEdit(true); }
+  else if (e.key === 'Escape') { e.preventDefault(); endEdit(false); }
+});
+editEl.addEventListener('blur', () => endEdit(true));
+
+$('watch').addEventListener('click', () => {
+  setObserver(true);
+  $('sit').focus();
+});
+$('sit').addEventListener('click', () => {
+  setObserver(false);
   handEl.querySelector('.hc')?.focus();
 });
+
+/* ---------- Joining (once per browser: the name is shared by every room) ---------- */
+
+const COLORS = ['Amber', 'Cobalt', 'Copper', 'Coral', 'Indigo', 'Ivory', 'Jade', 'Ochre', 'Olive', 'Plum', 'Russet', 'Saffron', 'Scarlet', 'Silver', 'Slate', 'Teal'];
+const ANIMALS = ['Badger', 'Bison', 'Crane', 'Falcon', 'Fox', 'Gecko', 'Hare', 'Heron', 'Ibex', 'Lynx', 'Marten', 'Newt', 'Otter', 'Owl', 'Puffin', 'Seal', 'Wren', 'Yak'];
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+let suggested = '';
+
+function openJoin() {
+  suggested = `${pick(COLORS)} ${pick(ANIMALS)}`;
+  $('joinname').value = '';
+  $('joinname').placeholder = suggested;
+  hint(`Leave it blank to go by ${suggested}. You can change it any time.`);
+  $('join').showModal();
+  $('joinname').focus();
+}
+
+function hint(text, bad = false) {
+  $('joinhint').textContent = text;
+  $('joinhint').classList.toggle('bad', bad);
+}
+
+/** Join with the typed name, or the suggested one when the field is blank. */
+function join(observer) {
+  const typed = $('joinname').value;
+  const name = cleanName(typed) || (typed.trim() ? '' : suggested);
+  if (!name) {
+    hint('Use at least one letter or number, or leave it blank.', true);
+    $('joinname').focus();
+    return false;
+  }
+  me.name = name;
+  store.set('cd-name', name);
+  updateYou();
+  me.observer = observer;
+  store.set(OBS_KEY, observer ? '1' : '0');
+  connect();
+  render();
+  return true;
+}
+
+$('joinform').addEventListener('submit', (e) => { if (!join(false)) e.preventDefault(); });
+$('joinwatch').addEventListener('click', () => { if (join(true)) $('join').close(); });
+$('join').addEventListener('cancel', (e) => e.preventDefault());
+$('join').addEventListener('close', () => (me.observer ? $('sit') : handEl.querySelector('.hc'))?.focus());
 
 new ResizeObserver(() => render()).observe($('table'));
 
 updateYou();
 if (me.name) connect();
-else openJoin(true);
+else openJoin();

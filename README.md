@@ -54,7 +54,8 @@ Go to [cardsdown.com](https://cardsdown.com), name a room (`platform`, `mobile-s
 | **Reveal** | The button on the table or <kbd>R</kbd>. Anyone can reveal. Turn on **Auto-reveal** to flip as soon as everyone seated has voted. |
 | **Next round** | <kbd>N</kbd> logs the round and clears the table. The log records the most common card (a tie goes to the larger one), or, when no card repeats, the card nearest the median. **Vote again** appears after a reveal and clears the table without logging. |
 | **Label** | Optional. Type a ticket key or a few words on the table and it travels with the round into the log. |
-| **Watch** | Click your name and tick *Just watching* to sit out without blocking auto-reveal. Watching is set per room. |
+| **Watch** | **Just watch** beside your cards sits you out without blocking auto-reveal, and **Take a seat** brings you back. Watching is set per room. |
+| **Name** | Asked once per browser and shared by every room. Leave it blank to get a random one like *Teal Heron*. Click your name in the top bar to change it. |
 | **Round log** | Grouped by day. **Copy** puts the latest day on your clipboard for a ticket or Slack. **Clear** asks twice, says who cleared it, and can be undone for ten minutes. |
 
 The deck is `0 ½ 1 2 3 5 8 13 21 ? ☕`. Question marks and coffee cards never count toward the average, but they do count against agreement: the table only glows for consensus when everyone played the same number. When the lowest and highest votes are three or more cards apart (3 and 13, or 2 and 8), both are outlined and named so they speak first. Reveals, revotes, clearing the log and auto-reveal changes show who did them.
