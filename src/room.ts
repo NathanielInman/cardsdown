@@ -66,10 +66,11 @@ const AWAY_MS = 90 * SECOND;
 /** A socket quiet for this long is treated as gone and its seat dropped. Overridable for tests. */
 const STALE_MS = 3 * MINUTE;
 /**
- * While anyone is seated, an alarm wakes the room to mark quiet seats and drop dead ones, at most
- * this often. Each alarm is a billed row write, so about one a minute per busy room.
+ * While anyone is seated, an alarm wakes the room when a seat is due to turn quiet or be dropped,
+ * never sooner than this after the last one. Pings keep moving healthy seats' times out, so a busy
+ * room is checked about once a minute; each alarm is a billed row write.
  */
-const CHECK_FLOOR_MS = 30 * SECOND;
+const CHECK_FLOOR_MS = 5 * SECOND;
 /**
  * A room writes at most this often. Reveals, new rounds and log changes skip the wait when
  * the last write is older than this, but never write faster: anyone in a room can repeat them,
