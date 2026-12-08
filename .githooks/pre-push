@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs the same gate as CI (.github/workflows/ci.yml) before anything leaves.
+# Installed by `npm install` (core.hooksPath = .githooks).
+exec npm run --silent ci

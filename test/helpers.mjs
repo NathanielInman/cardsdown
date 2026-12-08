@@ -6,6 +6,8 @@ import https from 'node:https';
 export const base = (process.argv[2] || 'http://localhost:8787').replace(/\/$/, '');
 export const wsBase = base.replace(/^http/, 'ws');
 export const room = `smoke-${Date.now().toString(36)}`;
+/** The shortened timeouts test/timeouts.mjs expects; test/e2e.mjs starts its server with them. */
+export const TIMEOUT_VARS = { SESSION_GAP_MS: 3000, AWAY_MS: 2000, STALE_MS: 4000 };
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A WebSocket to the room with the page's Origin, not yet joined. */

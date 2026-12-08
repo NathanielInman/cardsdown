@@ -1,13 +1,11 @@
 // The 6 hour session reset and dead-connection cleanup, with the timeouts
-// shortened so they run in seconds. Start the server with:
-//   npm run dev:timeouts   (SESSION_GAP_MS 3000, AWAY_MS 2000, STALE_MS 4000)
-// then: npm run timeouts
+// shortened so they run in seconds. `npm run timeouts` starts a server with
+// TIMEOUT_VARS and runs this against it; to point it at a server you started
+// yourself, that server needs the same vars (npm run dev:timeouts).
 import assert from 'node:assert/strict';
-import { client, until, send, person, sleep } from './helpers.mjs';
+import { client, until, send, person, sleep, TIMEOUT_VARS } from './helpers.mjs';
 
-const GAP = 3000;
-const AWAY = 2000;
-const STALE = 4000;
+const { SESSION_GAP_MS: GAP, AWAY_MS: AWAY, STALE_MS: STALE } = TIMEOUT_VARS;
 const fresh = (tag) => `gap-${tag}-${Date.now().toString(36)}`;
 
 // 1. Everyone leaves a revealed round; the first person back after the gap

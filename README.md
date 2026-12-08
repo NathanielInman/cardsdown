@@ -101,15 +101,15 @@ Needs Node 24 or later.
 ```sh
 npm install
 npm run dev      # wrangler dev on http://localhost:8787
-npm test         # vote summary unit tests
-npm run smoke    # end-to-end against the running `npm run dev` (start that first, in another terminal)
+npm run ci       # typecheck, vote summary unit tests and the end-to-end suites
 ```
 
-The smoke test covers voting, hidden votes, the reveal, the round log, auto-reveal, observers, names, undo, identity, origin and crawler checks, and flood limits. The session reset and dead-connection cleanup take hours and minutes in production, so they have their own test against a server with those timeouts cut to seconds:
+`npm install` also points git at [`.githooks`](.githooks), whose pre-push hook runs `npm run ci`, the same command CI runs. The end-to-end suites (`npm run e2e`, [`test/e2e.mjs`](test/e2e.mjs)) each start their own throwaway `wrangler dev` on a free port. The smoke test covers voting, hidden votes, the reveal, the round log, auto-reveal, observers, names, undo, identity, origin and crawler checks, and flood limits. The session reset and dead-connection cleanup take hours and minutes in production, so their suite runs against a server with those timeouts cut to seconds (`TIMEOUT_VARS` in [`test/helpers.mjs`](test/helpers.mjs)):
 
 ```sh
-npm run dev:timeouts   # wrangler dev with a 3 second session gap, 2 second away mark and 4 second quiet-connection limit
-npm run timeouts       # in another terminal
+npm run timeouts       # just that suite
+npm run dev:timeouts   # a server on :8787 with the short timeouts, to watch them in a browser
+npm run smoke          # the smoke test against the running `npm run dev`
 ```
 
 To deploy under your own domain:
@@ -117,7 +117,7 @@ To deploy under your own domain:
 1. Change the `routes` in [`wrangler.jsonc`](wrangler.jsonc).
 2. Replace `cardsdown.com` in [`public/_headers`](public/_headers) (the `wss://` host), and in the canonical and Open Graph tags (`og:url`, `og:image`) of [`public/index.html`](public/index.html) and [`public/room.html`](public/room.html). Room pages rewrite `og:url` themselves, but the image address is fixed.
 3. In the Cloudflare dashboard for the zone, turn on *Always Use HTTPS* and HSTS, and redirect `www` to the bare domain if you route it.
-4. `npm run deploy` (typecheck, tests, `wrangler deploy`), then `node test/smoke.mjs https://your.domain` to check the live site.
+4. `npm run deploy` (`npm run ci`, then `wrangler deploy`), then `node test/smoke.mjs https://your.domain` to check the live site.
 
 A team fits comfortably in the Workers free plan.
 

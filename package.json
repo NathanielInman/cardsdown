@@ -8,11 +8,14 @@
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
     "smoke": "node test/smoke.mjs",
+    "e2e": "node test/e2e.mjs",
     "images": "node scripts/images.mjs",
     "hero": "python3 docs/assets/hero.py",
-    "deploy": "npm run check && npm test && wrangler deploy",
-    "timeouts": "node test/timeouts.mjs",
-    "dev:timeouts": "wrangler dev --var SESSION_GAP_MS:3000 --var AWAY_MS:2000 --var STALE_MS:4000"
+    "deploy": "npm run ci && wrangler deploy",
+    "timeouts": "node test/e2e.mjs timeouts",
+    "dev:timeouts": "node test/e2e.mjs --serve timeouts",
+    "ci": "npm run check && npm test && npm run e2e",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
     "playwright-core": "^1.57.0",
