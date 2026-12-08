@@ -73,6 +73,11 @@ const MAX_SOCKETS = 100;
 const MAX_PER_NET = 40;
 /** When the room is full, a network holding more than this many sockets gives one up. */
 const CROWDED_NET = 10;
+/**
+ * A player whose connection closes is still waited for this long by auto-reveal: a reconnecting
+ * tab closes its old socket before the new one says hello, and the cards must not flip in that gap.
+ */
+const REJOIN_GRACE_MS = 5 * SECOND;
 /** A socket that hasn't said hello by then is closed. */
 const JOIN_WINDOW_MS = 10 * SECOND;
 /** Per socket: a steady 10 messages a second, bursts of 30; far past that it is closed. */
@@ -143,6 +148,8 @@ export class Room extends DurableObject<Env> {
   private buckets = new WeakMap<WebSocket, { tokens: number; at: number }>();
   private seen = new WeakMap<WebSocket, number>();
   private closing = new WeakSet<WebSocket>();
+  /** Players whose connection just closed, by private id, and when auto-reveal stops waiting for them. */
+  private away = new Map<string, number>();
   private gapMs: number;
   private staleMs: number;
 
@@ -341,12 +348,21 @@ export class Room extends DurableObject<Env> {
 
   /* ---------- Room rules ---------- */
 
-  /** Someone left: their seat goes, and the cards flip if everyone still seated has voted. */
+  /**
+   * Someone left: their seat goes, and the cards flip if everyone still seated has voted.
+   * A player whose own connection closed is waited for a little longer, in case they are reconnecting.
+   */
   private async left(ws: WebSocket) {
+    const ours = this.closing.has(ws);
     this.closing.add(ws);
-    if (!this.conn(ws)?.seat) return;
+    const seat = this.conn(ws)?.seat;
+    if (!seat) return;
     const now = Date.now();
     const before = this.snapshot();
+    if (!ours && !seat.observer && !this.seats(ws).some((p) => p.cid === seat.cid)) {
+      this.away.set(seat.cid, now + REJOIN_GRACE_MS);
+      setTimeout(() => void this.awayOver(), REJOIN_GRACE_MS + 50);
+    }
     this.maybeAutoReveal(now, ws);
     this.refreshPending(now, ws);
     const changed = this.snapshot() !== before;
@@ -360,11 +376,28 @@ export class Room extends DurableObject<Env> {
     this.s.revealedAt = now;
   }
 
-  /** With auto-reveal on, flip the cards once every seated player has voted. */
+  /** A player who dropped hasn't come back: flip the cards if they were all auto-reveal waited for. */
+  private async awayOver() {
+    const now = Date.now();
+    const before = this.snapshot();
+    this.maybeAutoReveal(now);
+    const changed = this.snapshot() !== before;
+    await this.save(changed, now, changed);
+    if (changed) this.broadcast();
+  }
+
+  /**
+   * With auto-reveal on, flip the cards once every seated player has voted, counting
+   * players whose connection closed in the last few seconds as still seated.
+   */
   private maybeAutoReveal(now: number, exclude?: WebSocket) {
+    const seats = this.seats(exclude);
+    for (const [cid, until] of this.away) {
+      if (until <= now || seats.some((p) => p.cid === cid)) this.away.delete(cid);
+    }
     if (!this.s.autoReveal || this.s.revealed) return;
-    const players = this.seats(exclude).filter((p) => !p.observer);
-    if (players.length && players.every((p) => this.s.votes[p.cid])) this.reveal(now);
+    const due = [...seats.filter((p) => !p.observer).map((p) => p.cid), ...this.away.keys()];
+    if (due.length && due.every((cid) => this.s.votes[cid])) this.reveal(now);
   }
 
   /** The log entry for the cards on the table right now, or null if the table is empty. */

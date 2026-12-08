@@ -51,7 +51,7 @@ Go to [cardsdown.com](https://cardsdown.com), name a room (`platform`, `mobile-s
 | In the room | |
 |---|---|
 | **Vote** | Click a card, or press <kbd>0</kbd> <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>5</kbd> <kbd>8</kbd> <kbd>?</kbd>. Click it again to take it back. |
-| **Reveal** | The button on the table or <kbd>R</kbd>. Anyone can reveal. Turn on **Auto-reveal** to flip as soon as everyone seated has voted. |
+| **Reveal** | The button on the table or <kbd>R</kbd>. Anyone can reveal. Turn on **Auto-reveal** to flip as soon as everyone seated has voted. Someone whose connection drops is waited for a few more seconds in case they're reconnecting. |
 | **Next round** | <kbd>N</kbd> logs the round and clears the table. The log records the most common card (a tie goes to the larger one), or, when no card repeats, the card nearest the median. **Vote again** appears after a reveal and clears the table without logging. |
 | **Label** | Optional. Type a ticket key or a few words on the table and it travels with the round into the log. |
 | **Watch** | **Just watch** beside your cards sits you out without blocking auto-reveal, and **Take a seat** brings you back. Watching is set per room. |

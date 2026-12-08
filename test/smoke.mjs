@@ -80,11 +80,12 @@ assert.equal(s.log.length, 1);
 // 3 and 13: no card repeats, so the log records the card nearest the median (8).
 assert.deepEqual({ n: s.log[0].n, est: s.log[0].est, label: s.log[0].label, split: s.log[0].split }, { n: 1, est: '8', label: 'PLAT-212 export limits', split: true });
 
-// Auto-reveal once both players have voted
+// Auto-reveal once both players have voted. The second Ana closed her socket just now, so it
+// first waits out the few seconds a reconnecting tab gets to come back.
 send(a, { t: 'auto', on: true });
 send(a, { t: 'vote', v: '8' });
 send(b, { t: 'vote', v: '8' });
-s = await until(a, (s) => s.round === 2 && s.revealed, 'auto-reveal');
+s = await until(a, (s) => s.round === 2 && s.revealed, 'auto-reveal', 10000);
 assert.equal(s.autoReveal, true);
 
 // Round 3: someone votes and leaves; the log counts only the cards on the table.
@@ -97,9 +98,9 @@ send(a, { t: 'vote', v: '3' });
 await until(a, (s) => person(s, 'Eve')?.voted && person(s, 'Ana').voted, 'Eve and Ana vote');
 e.ws.close();
 await until(a, (s) => s.people.length === 3, 'Eve leaves');
-// Ben hasn't voted; when he leaves, auto-reveal flips the table for the one player left.
+// Ben hasn't voted; when he leaves (and doesn't come back within a few seconds), auto-reveal flips the table for the one player left.
 b.ws.close();
-s = await until(a, (s) => s.revealed && s.people.length === 2, 'auto-reveal after the last voter leaves');
+s = await until(a, (s) => s.revealed && s.people.length === 2, 'auto-reveal after the last voter leaves', 10000);
 send(a, { t: 'next' });
 s = await until(a, (s) => s.round === 4, 'round 4');
 assert.deepEqual({ est: s.log[2].est, split: s.log[2].split }, { est: '3', split: false }, 'departed votes not logged');
@@ -173,4 +174,29 @@ assert.notEqual(s.label, 'spam 199', 'flood did not land in full');
 a2.ws.close();
 o.ws.close();
 c2.ws.close();
+
+// Someone who joins mid-round is waited for, even when their tab reconnects: it closes the
+// old socket before the new one says hello, and the cards must not flip in that gap.
+{
+  const opt = { roomName: `${room}-late` };
+  const ann = await client('late-ann-01', 'Ann', false, opt);
+  const bo = await client('late-bo-001', 'Bo', false, opt);
+  send(ann, { t: 'auto', on: true });
+  send(ann, { t: 'vote', v: '5' });
+  await until(ann, (s) => s.autoReveal && person(s, 'Ann')?.voted && person(s, 'Bo'), 'Ann plays first');
+  const lee = await client('late-lee-01', 'Lee', false, opt);
+  await until(ann, (s) => person(s, 'Lee'), 'Lee joins mid-round');
+  send(bo, { t: 'vote', v: '5' });
+  await until(ann, (s) => person(s, 'Bo').voted, 'Bo plays');
+  await sleep(300);
+  assert.equal(ann.state.revealed, false, 'the late joiner is waited for');
+  lee.ws.close();
+  const lee2 = await client('late-lee-01', 'Lee', false, opt);
+  await until(ann, (s) => person(s, 'Lee'), 'Lee reconnects');
+  await sleep(6000);
+  assert.equal(ann.state.revealed, false, 'a reconnect does not flip the cards');
+  send(lee2, { t: 'vote', v: '3' });
+  await until(ann, (s) => s.revealed, 'auto-reveal once Lee plays');
+  for (const c of [ann, bo, lee2]) c.ws.close();
+}
 console.log(`smoke ok: ${base} room ${room}`);
