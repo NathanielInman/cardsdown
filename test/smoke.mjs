@@ -129,6 +129,19 @@ send(a, { t: 'undoclear' });
 s = await until(a, (s) => s.log.length === 4, 'log restored');
 assert.match(s.note?.text ?? '', /Ana restored/);
 
+// A logged round can be labeled afterwards. Round numbers repeat, so the time it was logged must match too.
+const r2 = s.log[1];
+assert.equal(r2.label, '', 'round 2 was logged without a label');
+send(a, { t: 'relabel', n: r2.n, at: r2.at + 1, text: 'wrong round' });
+send(a, { t: 'relabel', n: r2.n, at: r2.at, text: '  PLAT-219\u200b bulk   invite ' });
+s = await until(c2, (s) => s.log[1].label !== '', 'round 2 labeled');
+assert.equal(s.log[1].label, 'PLAT-219 bulk invite', 'a late label is cleaned like the table label');
+assert.equal(s.log[0].label, 'PLAT-212 export limits', 'other rounds keep their labels');
+assert.match(s.note?.text ?? '', /Ana labeled Round 2/);
+send(c2, { t: 'relabel', n: r2.n, at: r2.at, text: ' ' });
+s = await until(a, (s) => /Cy removed the label from Round 2/.test(s.note?.text ?? ''), 'round 2 label removed');
+assert.equal(s.log[1].label, '', 'an empty label removes it');
+
 // A reconnect keeps the same public seat id.
 a.ws.close();
 const a2 = await client('aaaaaaaa-1', 'Ana');

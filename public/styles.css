@@ -198,9 +198,24 @@ body.room { height: 100dvh; display: flex; flex-direction: column; overflow: hid
 .log { border-top: 1px solid var(--line); padding-top: 14px }
 .log .day { font-size: .74rem; color: var(--muted); margin: 10px 0 2px }
 .log .day:first-of-type { margin-top: 0 }
-.lg { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 4px 0; font-size: .86rem }
+.lg { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 4px 0; font-size: .86rem; position: relative }
 .lg .n { font-family: var(--f-mono); font-size: .72rem; color: var(--muted); min-width: 58px }
-.lg .lb { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* The label is a button: hover or focus shows "Add label" on a blank round and a pencil on a labeled one. */
+.lg .lb { appearance: none; border: 0; background: none; font: inherit; color: var(--muted); text-align: left; padding: 3px 6px; margin: -3px -6px; border-radius: 6px; cursor: text; min-width: 0; display: flex; align-items: center; gap: 6px }
+.lg .lb .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.lg .lb .pen { flex: none; width: 13px; height: 13px; opacity: 0 }
+.lg .lb.empty .t { opacity: 0; font-size: .8rem; border-bottom: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent) }
+.lg:hover .lb, .lg .lb:focus-visible { background: var(--surface-2); color: var(--ink) }
+.lg:hover .lb .pen, .lg .lb:focus-visible .pen, .lg:hover .lb.empty .t, .lg .lb.empty:focus-visible .t { opacity: 1 }
+.lg:hover .lb.empty .t, .lg .lb.empty:focus-visible .t { color: var(--muted) }
+@media (pointer: coarse) { .lg .lb.empty .t { opacity: .55 } .lg .lb { padding-block: 8px; margin-block: -8px } }
+.lg .lbe { font: inherit; font-size: .86rem; color: var(--ink); background: var(--bg); border: 1px solid var(--brass); border-radius: 6px; padding: 2px 6px; margin: -3px -6px; min-width: 0; width: calc(100% + 12px) }
+.lg .lbe:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brass) 25%, transparent) }
+.lg.editing { padding-bottom: 24px }
+.lg .hint { position: absolute; left: 68px; bottom: 3px; font-size: .7rem; color: var(--muted); white-space: nowrap }
+.lg .hint .kbd { font-size: .66rem; padding: 0 4px }
+.lg.flash .lb { animation: relabel 1.6s ease-out }
+@keyframes relabel { 0%, 30% { background: color-mix(in srgb, var(--brass) 28%, transparent); color: var(--ink) } }
 .lg .est { font-family: var(--f-display); font-weight: 700; min-width: 28px; height: 28px; padding: 0 6px; display: grid; place-items: center; border-radius: 7px; background: var(--surface-2) }
 .lg.split .est { box-shadow: inset 0 0 0 1.5px var(--warn) }
 .note.activity { font-size: .8rem }

@@ -88,6 +88,7 @@ function connect() {
       state = m;
       adoptSelf();
       announce(prev, m);
+      seeRelabels(prev, m);
       render();
     }
   };
@@ -433,8 +434,14 @@ function renderSide(players, watchers, st) {
   const s = state;
   const side = $('side');
   const active = document.activeElement;
-  const focused = active?.closest?.('#side [data-act]')?.dataset.act;
+  const focusedBtn = active?.closest?.('#side [data-act]');
+  const focused = focusedBtn?.dataset.act;
   const focusedLog = active?.id === 'loghead';
+  // An open relabel field survives the rebuild with its text, caret and focus.
+  const ed = $('logedit');
+  if (ed && composing) return; // rebuilding mid-composition would drop the IME's text
+  const edSel = ed && active === ed ? [ed.selectionStart, ed.selectionEnd, ed.selectionDirection] : null;
+  if (ed && logEdit) logEdit.value = ed.value;
   let h = '';
   if (!s.revealed) {
     const seated = players.filter((p) => !p.observer);
@@ -480,11 +487,20 @@ function renderSide(players, watchers, st) {
   if (s.note) h += `<p class="note activity">${esc(s.note.text)} · ${ago(s.note.at)}${s.canUndo ? ' <button type="button" class="linkish" data-act="undo">Undo</button>' : ''}</p>`;
   h += logHtml();
   h += `<div class="keys"><span>${KEYS.map((k) => `<span class="kbd">${k}</span>`).join(' ')} vote</span><span><span class="kbd">R</span> reveal</span><span><span class="kbd">N</span> next</span></div>`;
+  rebuilding = true;
   side.innerHTML = h;
+  rebuilding = false;
   // Rebuilding the panel must not throw away keyboard focus.
-  const again = focused && side.querySelector(`[data-act="${focused}"]`);
+  const ed2 = $('logedit');
+  if (logEdit && !ed2) logEdit = null; // the round left the log
+  if (ed2 && edSel) {
+    ed2.focus();
+    ed2.setSelectionRange(...edSel);
+    return;
+  }
+  const again = focused && side.querySelector(focused === 'relabel' ? `[data-key="${focusedBtn.dataset.key}"]` : `[data-act="${focused}"]`);
   if (again) again.focus();
-  else if (focused || focusedLog) $('loghead')?.focus();
+  else if (focused || focusedLog || edSel) $('loghead')?.focus();
 }
 
 function ago(ts) {
@@ -500,6 +516,10 @@ function dayName(ts) {
 }
 
 let clearArmed = false;
+const PEN = '<svg class="pen" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12l-2.6.6L4 10z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+/** How long a changed label glows in the log, matching the CSS animation. */
+const FLASH_MS = 1600;
+
 function logHtml() {
   const log = state.log;
   const head = '<h3 id="loghead" tabindex="-1">Round log';
@@ -509,10 +529,106 @@ function logHtml() {
   for (const l of [...log].reverse()) {
     const day = dayName(l.at);
     if (day !== lastDay) { h += `<div class="day">${esc(day)}</div>`; lastDay = day; }
-    h += `<div class="lg${l.split ? ' split' : ''}"${l.split ? ' title="The vote was split"' : ''}><span class="n">Round ${l.n}</span><span class="lb">${esc(l.label)}</span><span class="est">${face(l.est)}</span>${l.split ? '<span class="sr"> (split vote)</span>' : ''}</div>`;
+    const key = logKey(l);
+    const label = shownLabel(l);
+    const editing = logEdit?.key === key;
+    // A rebuild restarts the glow, so start it as far along as it already got.
+    const age = Date.now() - (flashAt.get(key) ?? 0);
+    const flash = !editing && age < FLASH_MS ? ` flash" style="animation-delay:-${age}ms` : '';
+    let slot;
+    if (editing) {
+      slot = `<input id="logedit" class="lbe" type="text" maxlength="80" autocomplete="off" value="${esc(logEdit.value)}" placeholder="Ticket key or a few words" aria-label="Label for round ${l.n}" aria-describedby="loghint">`;
+    } else {
+      const name = label ? `Round ${l.n} label: ${label}. Edit` : `Add a label to round ${l.n}`;
+      slot = `<button type="button" class="lb${label ? '' : ' empty'}" data-act="relabel" data-key="${key}" aria-label="${esc(name)}"><span class="t">${label ? esc(label) : 'Add label'}</span>${PEN}</button>`;
+    }
+    h += `<div class="lg${l.split ? ' split' : ''}${editing ? ' editing' : ''}${flash}"${l.split ? ' title="The vote was split"' : ''}><span class="n">Round ${l.n}</span>${slot}<span class="est">${face(l.est)}</span>${l.split ? '<span class="sr"> (split vote)</span>' : ''}`;
+    if (editing) h += `<span class="hint" id="loghint"><span class="kbd">Enter</span> save · <span class="kbd">Esc</span> cancel${nextBlank(key) ? ' · <span class="kbd">Tab</span> next blank' : ''}</span>`;
+    h += '</div>';
   }
   return `${h}</section>`;
 }
+
+/* ---------- Relabeling a logged round ---------- */
+
+/** The log row being relabeled and the text typed so far, or null. */
+let logEdit = null;
+/** Labels you saved that the server hasn't echoed yet, by row, so the row doesn't flicker back. */
+const sentLabels = new Map();
+/** When each row's label last changed, so the change glows once for everyone. */
+const flashAt = new Map();
+let rebuilding = false;
+let composing = false;
+
+/** Round numbers repeat across sessions, so the time a round was logged tells rows apart. */
+const logKey = (l) => `${l.n}:${l.at}`;
+const shownLabel = (l) => sentLabels.get(logKey(l)) ?? l.label;
+
+/** The next older round without a label, for Tab. */
+function nextBlank(key) {
+  const log = state.log;
+  const i = log.findIndex((l) => logKey(l) === key);
+  for (let j = i - 1; j >= 0; j--) if (!shownLabel(log[j])) return logKey(log[j]);
+  return null;
+}
+
+/** Glow the rows whose label someone else changed, and drop the echoes of your own. */
+function seeRelabels(prev, s) {
+  const now = Date.now();
+  for (const [k, at] of flashAt) if (now - at > FLASH_MS) flashAt.delete(k);
+  const before = new Map((prev?.log ?? []).map((l) => [logKey(l), l.label]));
+  for (const l of s.log) {
+    const key = logKey(l);
+    if (sentLabels.has(key) && sentLabels.get(key) === l.label) sentLabels.delete(key);
+    else if (before.has(key) && before.get(key) !== l.label && !sentLabels.has(key)) flashAt.set(key, now);
+  }
+}
+
+function startRelabel(key) {
+  const l = state?.log.find((x) => logKey(x) === key);
+  if (!l) return;
+  logEdit = { key, value: shownLabel(l) };
+  render();
+  const ed = $('logedit');
+  ed?.focus();
+  ed?.select();
+}
+
+/** Close the open field, saving it unless cancelled, then optionally open another row. */
+function finishRelabel(save, then = null) {
+  if (!logEdit) return;
+  const { key } = logEdit;
+  const ed = $('logedit');
+  const text = cleanText(ed ? ed.value : logEdit.value).slice(0, 80);
+  logEdit = null;
+  const l = state?.log.find((x) => logKey(x) === key);
+  if (save && l && text !== shownLabel(l)) {
+    sentLabels.set(key, text);
+    setTimeout(() => { if (sentLabels.get(key) === text) { sentLabels.delete(key); render(); } }, 5000);
+    flashAt.set(key, Date.now());
+    send({ t: 'relabel', n: l.n, at: l.at, text });
+  }
+  if (then) startRelabel(then);
+  else render();
+}
+
+const sideEl = $('side');
+// Clicking a button in the panel mustn't blur the field first: the rebuild would swallow the click.
+sideEl.addEventListener('mousedown', (e) => { if (logEdit && e.target.closest('button')) e.preventDefault(); });
+sideEl.addEventListener('focusout', (e) => { if (e.target.id === 'logedit' && !rebuilding) finishRelabel(true); });
+sideEl.addEventListener('compositionstart', () => { composing = true; });
+sideEl.addEventListener('compositionend', () => { composing = false; render(); });
+sideEl.addEventListener('keydown', (e) => {
+  if (e.target.id !== 'logedit' || !logEdit || e.isComposing) return;
+  const { key } = logEdit;
+  const back = () => sideEl.querySelector(`[data-key="${key}"]`)?.focus();
+  if (e.key === 'Enter') { e.preventDefault(); finishRelabel(true); back(); }
+  else if (e.key === 'Escape') { e.preventDefault(); finishRelabel(false); back(); }
+  else if (e.key === 'Tab' && !e.shiftKey) {
+    const next = nextBlank(key);
+    if (next) { e.preventDefault(); finishRelabel(true, next); }
+  }
+});
 
 /* ---------- Label ---------- */
 
@@ -576,12 +692,22 @@ $('side').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-act]');
   if (!b || !state) return;
   const act = b.dataset.act;
+  if (act === 'relabel') {
+    if (logEdit) finishRelabel(true, b.dataset.key);
+    else startRelabel(b.dataset.key);
+    return;
+  }
+  if (logEdit) {
+    finishRelabel(true);
+    sideEl.querySelector(`[data-act="${act}"]`)?.focus();
+  }
   if (act === 'copy') {
     // Copy the most recent day's rounds, oldest first.
     const last = state.log[state.log.length - 1];
     const day = new Date(last.at).toDateString();
     const lines = state.log.filter((l) => new Date(l.at).toDateString() === day)
-      .map((l) => `Round ${l.n}: ${l.est === 'cup' ? 'coffee' : l.est}${l.label ? ` (${l.label})` : ''}`);
+      .map((l) => [l, shownLabel(l)])
+      .map(([l, label]) => `Round ${l.n}: ${l.est === 'cup' ? 'coffee' : l.est}${label ? ` (${label})` : ''}`);
     copy(lines.join('\n'), 'Round log copied');
   } else if (act === 'clear') {
     if (clearArmed) {

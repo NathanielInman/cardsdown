@@ -353,6 +353,15 @@ export class Room extends DurableObject<Env> {
       case 'label':
         s.label = clean(m.text, 80);
         break;
+      case 'relabel': {
+        // Round numbers repeat across sessions and an undone Clear, so the time it was logged picks the round.
+        const entry = s.log.find((l) => l.n === m.n && l.at === m.at);
+        const text = clean(m.text, 80);
+        if (!entry || entry.label === text) break;
+        entry.label = text;
+        s.note = { text: text ? `${seat.name} labeled Round ${entry.n}` : `${seat.name} removed the label from Round ${entry.n}`, at: now };
+        return { seats: false, urgent: true };
+      }
       case 'auto': {
         const on = m.on === true;
         if (on !== s.autoReveal) s.note = { text: `${seat.name} turned auto-reveal ${on ? 'on' : 'off'}`, at: now };

@@ -56,7 +56,7 @@ Go to [cardsdown.com](https://cardsdown.com), name a room (`platform`, `mobile-s
 | **Label** | Optional. Type a ticket key or a few words on the table and it travels with the round into the log. |
 | **Watch** | **Just watch** beside your cards sits you out without blocking auto-reveal, and **Take a seat** brings you back. Watching is set per room. |
 | **Name** | Asked once per browser and shared by every room. Leave it blank to get a random one like *Teal Heron*. Click your name in the top bar to change it. |
-| **Round log** | Grouped by day. **Copy** puts the latest day on your clipboard for a ticket or Slack. **Clear** asks twice, says who cleared it, and can be undone for ten minutes. |
+| **Round log** | Grouped by day. Click a round's label, or the blank where one would go, to add or fix it after the fact: <kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels, <kbd>Tab</kbd> saves and moves to the next older round without one. Everyone sees the change and who made it. **Copy** puts the latest day on your clipboard for a ticket or Slack. **Clear** asks twice, says who cleared it, and can be undone for ten minutes. |
 
 The deck is `0 ½ 1 2 3 5 8 13 21 ? ☕`. Question marks and coffee cards never count toward the average, but they do count against agreement: the table only glows for consensus when everyone played the same number. When the lowest and highest votes are three or more cards apart (3 and 13, or 2 and 8), both are outlined and named so they speak first. Reveals, revotes, clearing the log and auto-reveal changes show who did them.
 
