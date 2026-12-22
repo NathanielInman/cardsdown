@@ -17,7 +17,6 @@
 
 <p align="center">
   <a href="https://cardsdown.com"><img src="https://img.shields.io/badge/play-cardsdown.com-21614a" alt="cardsdown.com"></a>
-  <a href="https://github.com/NathanielInman/cardsdown/actions/workflows/ci.yml"><img src="https://github.com/NathanielInman/cardsdown/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Cloudflare-Workers%20%C2%B7%20Durable%20Objects-d8a445" alt="Cloudflare Workers and Durable Objects">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6e2a25" alt="MIT license"></a>
 </p>
